@@ -57,6 +57,16 @@ def _first_existing(root: Path, candidates: list[str]) -> Path | None:
     return None
 
 
+def _rel(path: Path | None, root: Path) -> str | None:
+    """Prefer a repo-relative path so CI runner paths never leak into reports."""
+    if path is None:
+        return None
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return str(path)
+
+
 def _load_json(path: Path | None, default=None):
     if path is None or not path.exists():
         return default
@@ -304,7 +314,7 @@ def build_report(args) -> dict:
         _add_flag(flags, "DELIVERABLE_A_MISSING", "Analyst deliverable A was not written",
                   str(a_path), f"{date_str}.md")
     _detail(checks, "deliverable_a", "PASS" if a_path and a_path.exists() else "FAIL",
-            str(a_path), "exists")
+            _rel(a_path, root), "exists")
 
     # 9. Ledgers
     def load_lines(path: Path | None) -> list[dict]:
@@ -393,16 +403,16 @@ def build_report(args) -> dict:
             "require_humanizer_pass": bool(pipeline.get("require_humanizer_pass")),
         },
         "inputs": {
-            "alpaca": str(alpaca_path) if alpaca_path else None,
-            "ingest": str(ingest_path) if ingest_path else None,
-            "report": str(report_path) if report_path else None,
-            "state": str(state_path) if state_path else None,
-            "brief_a": str(a_path) if a_path else None,
-            "brief_b": str(b_path) if b_path else None,
-            "brief_c": str(c_path) if c_path else None,
-            "brief_d": str(d_path) if d_path else None,
-            "verify_report": str(verify_path) if verify_path else None,
-            "feed_report": str(feed_path) if feed_path else None,
+            "alpaca": _rel(alpaca_path, root),
+            "ingest": _rel(ingest_path, root),
+            "report": _rel(report_path, root),
+            "state": _rel(state_path, root),
+            "brief_a": _rel(a_path, root),
+            "brief_b": _rel(b_path, root),
+            "brief_c": _rel(c_path, root),
+            "brief_d": _rel(d_path, root),
+            "verify_report": _rel(verify_path, root),
+            "feed_report": _rel(feed_path, root),
         },
     }
 

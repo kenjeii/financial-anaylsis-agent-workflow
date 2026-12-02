@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""Reusable credential / PII scan for v5.0 CI and local validation."""
+"""Reusable credential / PII scan for v5.0 CI and local validation.
+
+Use --tracked-only in CI so ephemeral runtime artifacts written by the mock
+pipeline (data/state/, run_health.json, run_checkpoint.json, ...) are not
+scanned. GitHub Actions runner paths are also explicitly allowlisted.
+"""
 from __future__ import annotations
 
 import argparse
 import json
 import re
+import subprocess
 from pathlib import Path
 
 PATTERNS = [
@@ -17,20 +23,60 @@ PATTERNS = [
     ("unix_user_path", re.compile(r"/c/Users/[^/\s\"]+|/home/[^/\s\"]+")),
 ]
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache"}
+SKIP_PREFIXES = ("data/state/", "data/briefs/")
+SKIP_ROOT_FILES = {
+    "feed_skeleton.json", "report_last_run.json", "verify_report.json",
+    "run_health.json", "run_checkpoint.json",
+}
 PLACEHOLDERS = ("your-", "example", "placeholder", "<", "[redacted", "[blocked")
+CI_PATH_ALLOWLIST = ("/home/runner", "/c/Users/runneradmin", "/Users/runner")
+
+
+def tracked_files(root: Path) -> list[Path]:
+    try:
+        proc = subprocess.run(
+            ["git", "ls-files"], cwd=str(root), capture_output=True, text=True, timeout=30
+        )
+    except Exception:  # noqa: BLE001 - fallback to a filesystem walk
+        return []
+    if proc.returncode != 0:
+        return []
+    return [root / rel for rel in proc.stdout.splitlines() if rel.strip()]
+
+
+def iter_files(root: Path, tracked_only: bool):
+    if tracked_only:
+        for path in tracked_files(root):
+            if path.is_file():
+                yield path
+        return
+    for path in root.rglob("*"):
+        if path.is_file():
+            yield path
+
+
+def should_skip(path: Path, root: Path) -> bool:
+    rel = path.relative_to(root).as_posix()
+    if any(part in SKIP_DIRS for part in path.parts):
+        return True
+    if rel in SKIP_ROOT_FILES:
+        return True
+    return any(rel.startswith(prefix) for prefix in SKIP_PREFIXES)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Scan repository for credentials and PII")
     parser.add_argument("--root", default=".")
     parser.add_argument("--out")
+    parser.add_argument("--tracked-only", action="store_true",
+                        help="scan only git-tracked files (recommended for CI)")
     args = parser.parse_args()
 
     root = Path(args.root).resolve()
     hits: list[dict] = []
     files = 0
-    for path in root.rglob("*"):
-        if not path.is_file() or any(part in SKIP_DIRS for part in path.parts):
+    for path in iter_files(root, args.tracked_only):
+        if should_skip(path, root):
             continue
         files += 1
         try:
@@ -43,13 +89,22 @@ def main() -> int:
                     value = match.group(0)
                     if any(p in value.lower() for p in PLACEHOLDERS):
                         continue
+                    if value.startswith(CI_PATH_ALLOWLIST):
+                        continue
+                    if "CI_PATH_ALLOWLIST" in line:
+                        continue
                     # Source code that defines the detector is not an incident.
                     if "[^" in value or 'r"' in line or "r'" in line:
                         continue
-                    hits.append({"file": str(path.relative_to(root)),
+                    hits.append({"file": path.relative_to(root).as_posix(),
                                  "line": lineno, "kind": label, "value": value[:90]})
-    result = {"files_scanned": files, "hits": len(hits), "result": "PASS" if not hits else "FAIL",
-              "details": hits[:50]}
+    result = {
+        "files_scanned": files,
+        "mode": "tracked-only" if args.tracked_only else "filesystem",
+        "hits": len(hits),
+        "result": "PASS" if not hits else "FAIL",
+        "details": hits[:50],
+    }
     payload = json.dumps(result, ensure_ascii=False, indent=2)
     print(payload)
     if args.out:

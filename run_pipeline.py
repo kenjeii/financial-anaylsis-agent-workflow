@@ -53,9 +53,24 @@ def load_checkpoint(path: Path, reset: bool) -> dict:
     return {"started_utc": now_iso(), "steps": {}}
 
 
+def _scrub_paths(value):
+    """Replace absolute repo paths in checkpoint details with a relative marker."""
+    if isinstance(value, str):
+        out = value.replace(str(REPO), ".").replace(str(REPO.resolve()), ".")
+        # subprocess stdout may carry JSON-escaped Windows paths.
+        for raw in (str(REPO), str(REPO.resolve())):
+            out = out.replace(raw.replace("\\", "\\\\"), ".")
+        return out
+    if isinstance(value, dict):
+        return {k: _scrub_paths(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_scrub_paths(v) for v in value]
+    return value
+
+
 def save_checkpoint(path: Path, cp: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(cp, ensure_ascii=False, indent=2), encoding="utf-8")
+    path.write_text(json.dumps(_scrub_paths(cp), ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def mark(cp: dict, path: Path, step: str, status: str, detail: str = "") -> None:
@@ -395,6 +410,12 @@ def main() -> int:
     else:
         mark(cp, checkpoint_path, step, "SKIPPED", "publish-results not requested or dry-run")
 
+    def rel_output(path: Path) -> str:
+        try:
+            return path.resolve().relative_to(repo.resolve()).as_posix()
+        except ValueError:
+            return str(path)
+
     summary = {
         "pipeline": "MacroPulse Agent v5.0",
         "mode": args.mode, "date": args.date, "provider": args.provider,
@@ -405,8 +426,8 @@ def main() -> int:
         "verify_passed": verify_ok,
         "bc_passed": bc_ok,
         "health_status": json.loads(paths["health"].read_text(encoding="utf-8")).get("overall_status"),
-        "outputs": {k: str(v) for k, v in paths.items()},
-        "checkpoint": str(checkpoint_path),
+        "outputs": {k: rel_output(v) for k, v in paths.items()},
+        "checkpoint": rel_output(checkpoint_path),
     }
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0

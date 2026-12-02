@@ -196,7 +196,7 @@ Section 8 of Deliverable A expands only on a structural inflection or a forecast
 - **Code-first acquisition.** `fetch_feeds.py` concurrently fetches all fixed-format primary sources with the Python standard library; failures are recorded in `feed_errors` instead of silently poisoning reports.
 - **Grounding Compiler.** `verify_deliverables.py` checks A/D numeric claims, URLs, active veto consistency, STALE isolation and required sections; failures are returned to the Analyst for up to two repair rounds.
 - **Executable runtime.** `run_pipeline.py` runs the full DAG with checkpoint resume, `mock` / `openai_compatible` providers, `--dry-run`, `--skip-network` and optional result publishing.
-- **CI as a quality gate.** GitHub Actions compiles every Python file, replays three fixtures plus compiler-violation tests, smoke-tests the mock pipeline and scans for secrets/PII on every push and PR.
+- **CI as a quality gate.** GitHub Actions compiles every Python file, replays three fixtures plus compiler-violation tests, smoke-tests the mock pipeline and scans tracked files for secrets/PII (`--tracked-only`) on every push and PR, so ignored runtime artifacts never create false positives.
 
 ---
 

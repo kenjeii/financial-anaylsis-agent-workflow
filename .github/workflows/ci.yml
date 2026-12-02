@@ -38,5 +38,5 @@ jobs:
       - name: 4. Mock end-to-end pipeline smoke test
         run: python run_pipeline.py --mode daily --provider mock --skip-network --reset-checkpoint
 
-      - name: 5. Secret and PII scan
-        run: python scripts/secret_scan.py --root .
+      - name: 5. Secret and PII scan (tracked files only)
+        run: python scripts/secret_scan.py --root . --tracked-only
