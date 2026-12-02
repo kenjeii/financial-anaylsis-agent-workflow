@@ -1,0 +1,4 @@
+system-commandline-sentinel-files/
+__pycache__/
+*.pyc
+.env
