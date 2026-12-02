@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MacroPulse Agent — Quantitative Macro, Cross-Asset &amp; World-Horizon Workflow</title>
+<meta name="description" content="A primary-source-gated autonomous workflow for macro regime analysis, cross-asset diagnostics, AI/tech intelligence, and falsifiable world-horizon forecasting.">
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface-2: #1c2129;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --blue: #58a6ff;
+    --green: #3fb950;
+    --purple: #bc8cff;
+    --amber: #d29922;
+    --red: #f85149;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    line-height: 1.6;
+  }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  header.site {
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 58px; flex-wrap: wrap; }
+  .brand { font-weight: 600; letter-spacing: .2px; }
+  .brand span { color: var(--blue); }
+  nav.links a { margin-left: 18px; font-size: 14px; color: var(--muted); }
+  nav.links a:hover { color: var(--text); text-decoration: none; }
+  .hero { padding: 72px 0 48px; border-bottom: 1px solid var(--border); }
+  .eyebrow { color: var(--green); font-size: 13px; font-weight: 600; letter-spacing: 1.4px; text-transform: uppercase; margin-bottom: 14px; }
+  h1 { font-size: clamp(30px, 5vw, 48px); line-height: 1.18; margin: 0 0 18px; letter-spacing: -.5px; }
+  h1 .accent { color: var(--blue); }
+  .lede { font-size: clamp(17px, 2.2vw, 21px); color: var(--muted); max-width: 780px; margin: 0 0 28px; }
+  .pills { display: flex; flex-wrap: wrap; gap: 10px; }
+  .pill { border: 1px solid var(--border); border-radius: 999px; padding: 6px 13px; font-size: 12px; color: var(--muted); background: var(--surface); }
+  .pill b { color: var(--text); font-weight: 600; }
+  section { padding: 56px 0; border-bottom: 1px solid var(--border); }
+  h2 { font-size: 26px; margin: 0 0 8px; letter-spacing: -.3px; }
+  .sub { color: var(--muted); margin: 0 0 28px; max-width: 760px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+  .card h3 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; }
+  .tag { display: inline-block; font-size: 11px; padding: 3px 9px; border-radius: 6px; margin-bottom: 12px; font-weight: 600; }
+  .t-blue { background: rgba(88,166,255,.14); color: var(--blue); }
+  .t-green { background: rgba(63,185,80,.14); color: var(--green); }
+  .t-purple { background: rgba(188,140,255,.14); color: var(--purple); }
+  .t-amber { background: rgba(210,153,34,.14); color: var(--amber); }
+  .t-red { background: rgba(248,81,73,.14); color: var(--red); }
+  .flow-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+  .flow-tab {
+    background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 16px; cursor: pointer; font-size: 14px; font-family: inherit;
+  }
+  .flow-tab:hover { border-color: var(--blue); color: var(--text); }
+  .flow-tab[aria-selected="true"] { background: rgba(88,166,255,.14); border-color: var(--blue); color: var(--blue); }
+  .flow-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; min-height: 210px; }
+  .flow-panel h3 { margin: 0 0 10px; font-size: 19px; }
+  .flow-panel p { color: var(--muted); margin: 0 0 14px; }
+  .flow-panel ul { margin: 0; padding-left: 20px; color: var(--muted); font-size: 14px; }
+  .flow-panel li { margin-bottom: 5px; }
+  .chain { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 18px; font-size: 13px; color: var(--muted); }
+  .node { border: 1px solid var(--border); border-radius: 8px; padding: 6px 11px; background: var(--surface-2); }
+  .arrow { color: var(--blue); }
+  .walk { display: grid; grid-template-columns: 180px 1fr; gap: 24px; }
+  .step-list { display: flex; flex-direction: column; gap: 8px; }
+  .step-btn { text-align: left; background: transparent; border: 1px solid transparent; color: var(--muted); padding: 10px 12px; border-radius: 9px; cursor: pointer; font-family: inherit; font-size: 14px; }
+  .step-btn:hover { background: var(--surface); color: var(--text); }
+  .step-btn[aria-current="step"] { background: var(--surface); border-color: var(--border); color: var(--blue); }
+  .step-detail { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; }
+  .step-detail h3 { margin: 0 0 8px; font-size: 19px; }
+  .step-detail p { color: var(--muted); margin: 0 0 14px; }
+  pre { background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 14px; overflow-x: auto; font-size: 13px; color: var(--text); }
+  .controls { display: flex; gap: 8px; margin-top: 18px; }
+  .btn { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); border-radius: 9px; padding: 8px 15px; cursor: pointer; font-family: inherit; font-size: 14px; }
+  .btn:hover { border-color: var(--blue); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; }
+  td code { background: var(--surface-2); padding: 2px 6px; border-radius: 5px; font-size: 12px; }
+  .note { background: rgba(63,185,80,.08); border: 1px solid rgba(63,185,80,.35); border-radius: var(--radius); padding: 20px; color: var(--muted); }
+  .note strong { color: var(--green); }
+  footer { padding: 32px 0 48px; color: var(--muted); font-size: 13px; }
+  @media (max-width: 720px) {
+    .walk { grid-template-columns: 1fr; }
+    .step-list { flex-direction: row; overflow-x: auto; }
+    .step-btn { white-space: nowrap; }
+    nav.links a { margin-left: 12px; }
+    section { padding: 40px 0; }
+  }
+</style>
+</head>
+<body>
+<header class="site">
+  <div class="wrap nav">
+    <div class="brand">Macro<span>Pulse</span> Agent</div>
+    <nav class="links">
+      <a href="#architecture">Architecture</a>
+      <a href="#features">Features</a>
+      <a href="#walkthrough">Walkthrough</a>
+      <a href="#outputs">Outputs</a>
+      <a href="https://github.com/kenjeii/financial-anaylsis-agent-workflow">Repository</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="hero">
+    <div class="eyebrow">Workflow template · v3.3.0</div>
+    <h1>MacroPulse Agent — <span class="accent">Quantitative Macro, Cross-Asset &amp; World-Horizon Workflow</span></h1>
+    <p class="lede">A primary-source-gated autonomous workflow that turns macro regime data, cross-asset price action, AI/tech signals, and falsifiable world-horizon forecasts into four decision-ready deliverables in Traditional Chinese.</p>
+    <div class="pills">
+      <span class="pill"><b>Python 3.11+</b> · standard library only</span>
+      <span class="pill"><b>Alpaca Free API</b> · runtime credentials</span>
+      <span class="pill"><b>Offline engine</b> · zero network calls</span>
+      <span class="pill"><b>Source hygiene</b> · Tier 1 / Tier 2 gate</span>
+    </div>
+  </div>
+
+  <section id="architecture">
+    <h2>Interactive architecture</h2>
+    <p class="sub">Select a stage to see what it reads, what it writes, and which guardrails apply. Every label below maps to an actual file or output key in the repository.</p>
+    <div class="flow-tabs" role="tablist" aria-label="Architecture stages">
+      <button class="flow-tab" role="tab" aria-selected="true" data-stage="acq">01 · Acquisition</button>
+      <button class="flow-tab" role="tab" aria-selected="false" data-stage="ingest">02 · Ingest contract</button>
+      <button class="flow-tab" role="tab" aria-selected="false" data-stage="engine">03 · Offline engine</button>
+      <button class="flow-tab" role="tab" aria-selected="false" data-stage="out">04 · Outputs and ledgers</button>
+    </div>
+    <div class="flow-panel" id="flowPanel" role="tabpanel"></div>
+    <div class="chain">
+      <span class="node">Primary feeds</span><span class="arrow">→</span>
+      <span class="node">latest_ingest.json</span><span class="arrow">→</span>
+      <span class="node">diff_and_state.py</span><span class="arrow">→</span>
+      <span class="node">A / B / C / D</span><span class="arrow">→</span>
+      <span class="node">decision + forecast ledgers</span>
+    </div>
+  </section>
+
+  <section id="features">
+    <h2>Engineering highlights</h2>
+    <p class="sub">Design choices that keep the workflow reproducible, source-clean, and empirically accountable.</p>
+    <div class="cards">
+      <div class="card"><span class="tag t-blue">Separation</span><h3>Acquisition vs computation</h3><p>Online acquisition is isolated from a fully offline engine that computes every diff, Z-score, correlation, volatility measure, regime score, and veto check with zero network calls.</p></div>
+      <div class="card"><span class="tag t-green">Hygiene</span><h3>Primary-source gate</h3><p>English-first search with official-domain targeting. Tier 1 and Tier 2 domains pass; Chinese secondary aggregators are rejected; unknown domains are capped at 8 points and marked pending primary verification.</p></div>
+      <div class="card"><span class="tag t-purple">Discipline</span><h3>Common-date spreads</h3><p>Derived spreads are computed on the latest shared FRED date. A non-fresh spread must quote its own date instead of being narrated as a new print.</p></div>
+      <div class="card"><span class="tag t-amber">Risk</span><h3>Book-level diagnostics</h3><p>Diversification ratio, effective beta, and marginal risk contribution reveal a correlated book even when every individual ticker passes its own rule. Book weights never reach reader copy.</p></div>
+      <div class="card"><span class="tag t-blue">Evidence</span><h3>Decision ledger</h3><p>Verdicts are graded at T+5, T+10, and T+20 with MAE and veto attribution, so rules can be evaluated against realized outcomes.</p></div>
+      <div class="card"><span class="tag t-green">Calibration</span><h3>Forecast ledger</h3><p>Each forecast has an idempotent ID, probability history, and delta in percentage points. Updates are Bayesian revisions, not rewrites of the past.</p></div>
+    </div>
+  </section>
+
+  <section id="walkthrough">
+    <h2>Pipeline walkthrough</h2>
+    <p class="sub">Five steps from raw feeds to a validated daily run. The engine step is the only one that mutates state.</p>
+    <div class="walk">
+      <div class="step-list" id="stepList"></div>
+      <div class="step-detail" id="stepDetail"></div>
+    </div>
+    <div class="controls">
+      <button class="btn" id="prevStep">Previous</button>
+      <button class="btn" id="nextStep">Next</button>
+    </div>
+  </section>
+
+  <section id="outputs">
+    <h2>Four deliverables</h2>
+    <p class="sub">Daily outputs serve risk decisions and reader communication; the world-horizon brief runs weekly or on demand.</p>
+    <table>
+      <thead><tr><th>Output</th><th>File</th><th>Cadence</th><th>Purpose</th></tr></thead>
+      <tbody>
+        <tr><td><strong>A · Portfolio Brief</strong></td><td><code>{YYYY-MM-DD}.md</code></td><td>Daily</td><td>Regime, vetoes, trigger distances, cross-asset divergences, portfolio risk, playbooks, structural horizon delta</td></tr>
+        <tr><td><strong>B · Reader Digest</strong></td><td><code>{YYYY-MM-DD}-digest.md</code></td><td>Daily</td><td>380–700 character market story for general readers, with no portfolio leakage</td></tr>
+        <tr><td><strong>C · X Post</strong></td><td><code>{YYYY-MM-DD}-x.md</code></td><td>Daily</td><td>110–210 characters, hard cap 280, routed by the reader-angle engine output</td></tr>
+        <tr><td><strong>D · World Horizon Brief</strong></td><td><code>{YYYY-MM-DD}-horizon.md</code></td><td>Weekly / on demand</td><td>Four-pillar scan, cross-pillar transmission, and a falsifiable 6–12M / 1–3Y / 3–5Y forecast matrix</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="privacy">
+    <h2>Privacy by construction</h2>
+    <div class="note"><strong>No secrets or personal data in this repository.</strong> API keys are read at runtime from environment variables. State files, holdings weights, trigger configuration, decision history, forecast history, and generated briefs remain local and are never committed. The default weights in the engine are generic demo values. This repository is a workflow template, not a portfolio disclosure.</div>
+  </section>
+
+  <footer>
+    MacroPulse Agent · Workflow template v3.3.0 · <a href="https://github.com/kenjeii/financial-anaylsis-agent-workflow">View source on GitHub</a>
+  </footer>
+</div>
+
+<script>
+  const stages = {
+    acq: {
+      title: "01 · Acquisition",
+      desc: "Everything online happens here. Primary sources are fetched first; Alpaca market data has its own stdlib-only script.",
+      items: [
+        "Primary feeds via WebFetch / WebSearch: FRED, Farside, Fed, CISA, TSMC, Hacker News, Hugging Face, DefiLlama",
+        "Horizon feeds: Metaculus, Polymarket, NBER, BIS",
+        "All WebSearch queries use English keywords with site: targeting of primary institutions",
+        "Alpaca Free API uses feed=sip, adjustment=all, and a 20-minute free-tier safety lag",
+        "Credentials are read from APCA_API_KEY_ID / APCA_API_SECRET_KEY at runtime"
+      ]
+    },
+    ingest: {
+      title: "02 · Ingest contract",
+      desc: "latest_ingest.json is the single handoff between acquisition and computation.",
+      items: [
+        "fred_csvs — FRED CSV strings with explicit cosd lookback windows",
+        "btc_etf_flows — all 12 Farside fund columns plus the rightmost grand total",
+        "candidate_signals / horizon_signals — scored signals with source URL and source name",
+        "forecast_market_snapshots — Metaculus / Polymarket probability observations",
+        "structured_canaries and alpaca_data — canary metrics and embedded market payload"
+      ]
+    },
+    engine: {
+      title: "03 · Offline engine",
+      desc: "diff_and_state.py is the only computational step. It makes zero network calls and is the only step that mutates state.",
+      items: [
+        "Source hygiene gate: TIER_1_PRIMARY and TIER_2_WIRE_RESEARCH pass; TIER_3_SECONDARY_BLOCKED is rejected; UNKNOWN_UNVERIFIED is capped at score 8",
+        "Quantitative core: common-date spreads, 60D Z-scores, RV5 / RV21, rolling correlations, continuous regime scores and confidence",
+        "Cross-asset and book risk: divergences, diversification ratio, effective beta, marginal risk contribution, event risk",
+        "Horizon analytics: four structural pillars, forecast probability shifts of at least 10pp, Section 8 trigger",
+        "hard vetoes and alerts are emitted separately from background regime flags"
+      ]
+    },
+    out: {
+      title: "04 · Outputs and ledgers",
+      desc: "Four deliverables are written, reader copy is validated, and empirical records are upserted.",
+      items: [
+        "A — deep portfolio brief with Section 8 structural horizon delta",
+        "B — reader digest and C — X post, both gated by --validate-bc after a Humanizer pass",
+        "D — weekly world-horizon brief with a falsifiable forecast matrix",
+        "decision_log.jsonl — one record per date with T+5 / T+10 / T+20 grades and MAE",
+        "forecast_log.jsonl — one idempotent record per forecast_id with probability history and delta_pp"
+      ]
+    }
+  };
+
+  const steps = [
+    {
+      label: "1 · Market data",
+      title: "Fetch Alpaca market data",
+      text: "Pull 23 stock symbols, BTC/USD bars, and news. Uses Python stdlib only and degrades cleanly without credentials.",
+      code: "python3 scripts/fetch_alpaca.py --out alpaca_latest.json"
+    },
+    {
+      label: "2 · Primary feeds",
+      title: "Acquire primary sources",
+      text: "Use WebFetch first and English-only WebSearch with primary-domain targeting. Assemble the ingest contract with horizon signals and forecast snapshots.",
+      code: "# FRED · Farside · Fed · CISA · TSMC · HN · HF\\n# Metaculus · Polymarket · NBER · BIS\\n# -> latest_ingest.json"
+    },
+    {
+      label: "3 · Compute",
+      title: "Run the offline engine",
+      text: "This step applies the source hygiene gate, computes all quantitative outputs, and updates state.",
+      code: "python3 scripts/diff_and_state.py \\\n  --ingest latest_ingest.json \\\n  --state portfolio_brief_state.json > report.json"
+    },
+    {
+      label: "4 · Validate",
+      title: "Write and validate deliverables",
+      text: "Draft A/B/C, apply the mandatory Humanizer and anti-parroting pass, then validate reader copy until passed is true.",
+      code: "python3 scripts/diff_and_state.py --validate-bc \\\n  --state portfolio_brief_state.json \\\n  --file-b digest.md --file-c post.md"
+    },
+    {
+      label: "5 · Record",
+      title: "Upsert decision and forecast ledgers",
+      text: "Log the daily verdict and, when a structural forecast changes, upsert the Bayesian forecast record.",
+      code: "python3 scripts/diff_and_state.py --ingest latest_ingest.json \\\n  --state portfolio_brief_state.json --log-decision \\\n  --verdict \"...\" --thesis \"...\" --invalidation \"...\""
+    }
+  ];
+
+  const panel = document.getElementById("flowPanel");
+  function renderStage(key) {
+    const s = stages[key];
+    panel.innerHTML = "<h3>" + s.title + "</h3><p>" + s.desc + "</p><ul>" + s.items.map(i => "<li>" + i + "</li>").join("") + "</ul>";
+    document.querySelectorAll(".flow-tab").forEach(t => t.setAttribute("aria-selected", String(t.dataset.stage === key)));
+  }
+  document.querySelectorAll(".flow-tab").forEach(t => t.addEventListener("click", () => renderStage(t.dataset.stage)));
+  renderStage("acq");
+
+  const list = document.getElementById("stepList");
+  const detail = document.getElementById("stepDetail");
+  let current = 0;
+  function renderStep(i) {
+    current = (i + steps.length) % steps.length;
+    const s = steps[current];
+    list.innerHTML = steps.map((x, n) => '<button class="step-btn" data-i="' + n + '"' + (n === current ? ' aria-current="step"' : '') + '>' + x.label + '</button>').join("");
+    list.querySelectorAll(".step-btn").forEach(b => b.addEventListener("click", () => renderStep(Number(b.dataset.i))));
+    detail.innerHTML = "<h3>" + s.title + "</h3><p>" + s.text + "</p><pre>" + s.code + "</pre>";
+  }
+  document.getElementById("prevStep").addEventListener("click", () => renderStep(current - 1));
+  document.getElementById("nextStep").addEventListener("click", () => renderStep(current + 1));
+  renderStep(0);
+</script>
+</body>
+</html>
