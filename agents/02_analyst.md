@@ -32,6 +32,8 @@ Every number in A/D must be traceable to a key in `report_last_run.json`. If a n
 12. **Decision ledger + source hygiene audit** — `decision_log_grades`, kept/duplicates/low-score/blocked/primary-share/alerts/vetoes/Alpaca status/archive path
 13. **Section 8** — if `horizon_analytics.daily_section8_triggered == false`, print exactly one line: `今日無結構性世界脈絡變動，維持既定長期主軸與機率基準。` Otherwise list 1–2 structural inflections or ≥`section8_shift_pp` shifts with pillar, primary source/date, cross-pillar transmission, and Bayesian adjustment by `forecast_id`.
 
+14. **Section 9 — 動態 Alpha 雷達與觀察名單（Dynamic Watchlist Candidates，v5.1）** — show only candidates that passed `alpha_screen_report.json` AND Phase B primary verification. Each line must carry ticker, hypothesis ID, ≥2 primary clue URLs, verdict (`WATCH_HIGH` / `WATCH_RADAR`), and any `ALREADY_EXTENDED` / `DISGUISED_QQQ_BETA` / `ILLIQUID_OR_MISSING` flags. If none qualify, print exactly `今日無符合多線索收斂的候選標的。` This section never overrides daily `veto_conditions` and never appears in B/C.
+
 ## Deliverable D — mandatory structure
 1. One Structural Spine in three sentences (no news broadcast)
 2. Four-pillar deep scan with 1–2 primary items per pillar, source and date

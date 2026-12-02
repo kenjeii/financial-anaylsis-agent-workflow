@@ -1,8 +1,8 @@
 ---
 name: portfolio-macro-intel
-version: 5.0.0
+version: 5.1.0
 agent_created: true
-description: "Code-First Agent Runtime for MacroPulse Agent v5.0: deterministic feed fetching, three context-isolated LLM roles, a Grounding Compiler for A/D, self-repair loop, executable DAG runner, AI-readable run_health.json, replay evals, and GitHub CI. Trigger on: summarize our info, portfolio brief, macro briefing, horizon brief, 世界局勢簡報, health check, run pipeline, /portfolio-macro-intel."
+description: "Code-First Agent Runtime for MacroPulse Agent v5.1: deterministic feed fetching, four context-isolated roles including clue-driven Alpha Scout, a Grounding Compiler for A/D/Section 9, graded watchlist, self-repair loop, executable DAG runner, AI-readable run_health.json, replay evals, and GitHub CI. Trigger on: summarize our info, portfolio brief, macro briefing, horizon brief, 世界局勢簡報, alpha watchlist, health check, run pipeline, /portfolio-macro-intel."
 ---
 
 # MacroPulse Agent v5.0 — Code-First Runtime Dispatcher
@@ -20,7 +20,7 @@ python3 run_pipeline.py --mode daily --provider openai_compatible --publish-resu
 python3 run_pipeline.py --mode horizon --provider openai_compatible --publish-results
 ```
 
-`run_pipeline.py` executes the DAG, writes a checkpoint to `data/state/run_checkpoint.json`, resumes completed steps, and retries a failed Analyst or Voice step up to two times after feeding compiler errors back into the prompt. `--dry-run` keeps state untouched; `--skip-network` reuses a deterministic fixture backbone. `openai_compatible` reads `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` from the environment only — never from a file.
+`run_pipeline.py` executes the DAG, writes a checkpoint to `data/state/run_checkpoint.json`, resumes completed steps, and retries a failed Analyst or Voice step up to two times after feeding compiler errors back into the prompt. `--dry-run` keeps state untouched; `--skip-network` reuses a deterministic fixture backbone; `--skip-alpha` disables the v5.1 Alpha Scout stage. `openai_compatible` reads `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` from the environment only — never from a file.
 
 ## Role routing (context isolation is mandatory)
 
@@ -30,7 +30,10 @@ python3 run_pipeline.py --mode horizon --provider openai_compatible --publish-re
 | Market data | `scripts/fetch_alpaca.py` | Alpaca Free API, runtime env credentials | `alpaca_latest.json` |
 | Collector | `agents/01_collector.md` | config, source hygiene, feed skeleton, Alpaca | `latest_ingest.json` |
 | Compute | `scripts/diff_and_state.py` | validated ingest + prior state | `report_last_run.json`, state/ledgers |
-| Analyze | `agents/02_analyst.md` | report, macro physics, world horizon, experiences | `{date}.md`, `{date}-horizon.md` |
+| Alpha A | `agents/04_alpha_scout.md` | verified report signals + `alpha_scout` config | `alpha_hypotheses.json` (≥2 clues) |
+| Alpha screen | `scripts/alpha_screener.py` | hypotheses + SIP bars | `alpha_screen_report.json`, `watchlist.jsonl` |
+| Alpha B | `agents/04_alpha_scout.md` | screen report + primary second-hop searches | verdicts (`WATCH_HIGH`/`WATCH_RADAR`/`REJECT`) |
+| Analyze | `agents/02_analyst.md` | report, macro physics, world horizon, experiences | `{date}.md` incl. Section 9, `{date}-horizon.md` |
 | Translate | `agents/03_voice.md` | `bc_angle`, style guide, profile/privacy | `{date}-digest.md`, `{date}-x.md` |
 | Compile | `scripts/verify_deliverables.py` | report, ingest, A/D | `verify_report.json` |
 | Audit | `scripts/health_check.py` | all artifacts + verify + feed errors | `run_health.json` |
@@ -46,9 +49,13 @@ python3 scripts/fetch_feeds.py --out feed_skeleton.json --config agent_config.ya
 # Collector enriches only open-web event signals, then:
 python3 schemas/ingest_schema.py --ingest latest_ingest.json --config agent_config.yaml --json
 python3 scripts/diff_and_state.py --ingest latest_ingest.json --state portfolio_brief_state.json > report_last_run.json
+# Alpha Scout (optional): Phase A -> screen -> Phase B -> watchlist
+python3 scripts/alpha_screener.py --hypotheses alpha_hypotheses.json \
+  --out alpha_screen_report.json --state-dir data/state --mock --log-watchlist
 # Analyst writes A (and D on horizon mode); Voice writes B/C, then:
 python3 scripts/verify_deliverables.py --report report_last_run.json --ingest latest_ingest.json \
-  --brief-a {date}.md --brief-d {date}-horizon.md --out verify_report.json
+  --brief-a {date}.md --brief-d {date}-horizon.md \
+  --alpha-report alpha_screen_report.json --out verify_report.json
 python3 scripts/diff_and_state.py --validate-bc --state portfolio_brief_state.json \
   --file-b {date}-digest.md --file-c {date}-x.md
 python3 scripts/health_check.py --date {date} --verify-report verify_report.json \
@@ -70,7 +77,7 @@ python3 scripts/export_results.py --date {date} --brief-a {date}.md \
 
 ## Deliverables
 
-- **A** `{YYYY-MM-DD}.md` — full brief with Section 8 horizon delta.
+- **A** `{YYYY-MM-DD}.md` — full brief with Section 8 horizon delta and Section 9 dynamic alpha radar.
 - **B** `{YYYY-MM-DD}-digest.md` — 380–700 chars, first-person reader story, standalone disclaimer.
 - **C** `{YYYY-MM-DD}-x.md` — 110–210 chars (hard cap 280), no disclaimer.
 - **D** `{YYYY-MM-DD}-horizon.md` — four-pillar world brief with falsifiable forecasts.

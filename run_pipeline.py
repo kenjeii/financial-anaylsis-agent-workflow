@@ -27,6 +27,7 @@ from evals.run_eval import (  # noqa: E402
 
 STEPS = [
     "fetch_alpaca", "fetch_feeds", "collector", "schema", "engine",
+    "alpha_scout_a", "alpha_screen", "alpha_scout_b",
     "analyst", "voice", "verify", "validate_bc", "health", "export",
 ]
 
@@ -138,6 +139,8 @@ def main() -> int:
     parser.add_argument("--skip-network", action="store_true")
     parser.add_argument("--publish-results", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--skip-alpha", action="store_true",
+                        help="disable the v5.1 Alpha Scout stage")
     parser.add_argument("--repo-root", default=str(REPO))
     parser.add_argument("--state-dir")
     parser.add_argument("--out-dir")
@@ -154,6 +157,10 @@ def main() -> int:
     checkpoint_path = Path(args.checkpoint) if args.checkpoint else state_dir / "run_checkpoint.json"
     cp = load_checkpoint(checkpoint_path, args.reset_checkpoint)
     config = load_simple_yaml(repo / "agent_config.yaml")
+    alpha_enabled = (
+        bool((config.get("alpha_scout") or {}).get("enabled"))
+        and not args.skip_alpha
+    )
 
     paths = {
         "alpaca": state_dir / "alpaca_latest.json",
@@ -163,6 +170,9 @@ def main() -> int:
         "report": state_dir / "report_last_run.json",
         "verify": state_dir / "verify_report.json",
         "health": state_dir / "run_health.json",
+        "hypotheses": state_dir / "alpha_hypotheses.json",
+        "alpha_report": state_dir / "alpha_screen_report.json",
+        "watchlist": state_dir / "watchlist.jsonl",
         "a": out_dir / f"{args.date}.md",
         "b": out_dir / f"{args.date}-digest.md",
         "c": out_dir / f"{args.date}-x.md",
@@ -182,7 +192,9 @@ def main() -> int:
     if should_run(step):
         if args.skip_network or args.provider == "mock":
             paths["alpaca"].write_text(json.dumps(make_alpaca(args.date), ensure_ascii=False, indent=2), encoding="utf-8")
-            mark(cp, checkpoint_path, step, "done", "mock deterministic bars")
+            # Fresh deterministic state prevents dedup from hiding mock signals.
+            paths["state"].write_text(json.dumps(make_state(args.date, None), ensure_ascii=False, indent=2), encoding="utf-8")
+            mark(cp, checkpoint_path, step, "done", "mock deterministic bars + fresh state")
         else:
             proc = run([py, str(repo / "scripts/fetch_alpaca.py"), "--out", str(paths["alpaca"])])
             if proc.returncode == 0:
@@ -268,13 +280,140 @@ def main() -> int:
         skipped.append(step)
     report = json.loads(paths["report"].read_text(encoding="utf-8"))
 
+    # --- v5.1 Alpha Scout: Phase A -> deterministic screen -> Phase B ---------
+    def write_alpha_hypotheses() -> None:
+        signals = list(report.get("new_signals") or []) + list(
+            (report.get("horizon_analytics") or {}).get("new_horizon_signals") or []
+        )
+        primary = []
+        seen_urls = set()
+        for s in signals:
+            url = str(s.get("url") or "")
+            if (s.get("source_tier") in ("TIER_1_PRIMARY", "TIER_2_WIRE_RESEARCH")
+                    and url and url not in seen_urls):
+                primary.append(s)
+                seen_urls.add(url)
+        hypotheses = []
+        if len(primary) >= 2:
+            clues = [{
+                "title": s.get("title", ""), "url": s.get("url", ""),
+                "source": s.get("source", ""),
+                "published_date": s.get("published_date", args.date),
+            } for s in primary[:2]]
+            hypotheses.append({
+                "hypothesis_id": "alpha-mock-01",
+                "clues": clues,
+                "mechanism": "Two independent primary signals converge on AI-infrastructure power and security demand",
+                "candidate_ticker": "GRID",
+                "sector_benchmark": "XLU",
+                "invalidation": "Primary signals lose confirmation or capex guidance is cut",
+            })
+        paths["hypotheses"].write_text(
+            json.dumps({"date": args.date, "hypotheses": hypotheses}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+    def run_alpha_screener(log_watchlist: bool) -> bool:
+        cmd = [py, str(repo / "scripts/alpha_screener.py"),
+               "--hypotheses", str(paths["hypotheses"]),
+               "--out", str(paths["alpha_report"]),
+               "--config", str(repo / "agent_config.yaml"),
+               "--state-dir", str(state_dir), "--date", args.date]
+        if args.skip_network or args.provider == "mock":
+            cmd.append("--mock")
+        if log_watchlist:
+            cmd.append("--log-watchlist")
+        proc = run(cmd)
+        return proc.returncode == 0
+
+    def phase_b_alpha() -> None:
+        data = json.loads(paths["hypotheses"].read_text(encoding="utf-8"))
+        screen = json.loads(paths["alpha_report"].read_text(encoding="utf-8"))
+        by_id = {str(c.get("hypothesis_id")): c for c in screen.get("candidates") or []}
+        for hyp in data.get("hypotheses") or []:
+            cand = by_id.get(str(hyp.get("hypothesis_id")))
+            status = str(cand.get("status") if cand else "REJECT").upper()
+            verdict = (
+                "REJECT" if status == "REJECT"
+                else "WATCH_HIGH" if status == "PASS"
+                else "WATCH_RADAR"
+            )
+            clues = hyp.get("clues") or []
+            hyp["verdict"] = verdict
+            hyp["verification"] = {
+                "revenue_materiality": "PRIMARY_PENDING" if provider_is_mock() else "OPEN_LLM_VERIFY",
+                "proof_url": clues[0].get("url") if clues else "",
+                "bear_case": "Screen flags and macro vetoes dominate; no unverified revenue claim asserted",
+            }
+        paths["hypotheses"].write_text(
+            json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+
+    def provider_is_mock() -> bool:
+        return args.provider == "mock" or args.skip_network
+
+    def alpha_section_text() -> str:
+        if not alpha_enabled or not paths["alpha_report"].exists():
+            return "今日無符合多線索收斂的候選標的。"
+        screen = json.loads(paths["alpha_report"].read_text(encoding="utf-8"))
+        lines = []
+        for c in screen.get("candidates") or []:
+            if str(c.get("status", "")).upper() == "REJECT" or str(c.get("verdict", "")).upper() == "REJECT":
+                continue
+            urls = [u for u in (c.get("clue_urls") or []) if u][:2]
+            if len(urls) < 2:
+                continue
+            verdict = str(c.get("verdict") or ("WATCH_HIGH" if c.get("status") == "PASS" else "WATCH_RADAR"))
+            flags = c.get("flags") or []
+            flag_text = ", ".join(flags) if flags else "無"
+            lines.append(
+                f"- {c.get('ticker')}（{c.get('hypothesis_id')}）{verdict}；"
+                f"一手線索 {urls[0]} 與 {urls[1]}；擁擠旗標 {flag_text}。"
+            )
+        return "\n".join(lines) if lines else "今日無符合多線索收斂的候選標的。"
+
+    if alpha_enabled:
+        step = "alpha_scout_a"
+        if should_run(step):
+            write_alpha_hypotheses()
+            mark(cp, checkpoint_path, step, "done", "two-clue convergence gate")
+        else:
+            skipped.append(step)
+
+        step = "alpha_screen"
+        if should_run(step):
+            if run_alpha_screener(log_watchlist=False):
+                mark(cp, checkpoint_path, step, "done", "deterministic screen")
+            else:
+                mark(cp, checkpoint_path, step, "FAILED", "alpha_screener.py failed")
+                return 1
+        else:
+            skipped.append(step)
+
+        step = "alpha_scout_b"
+        if should_run(step):
+            phase_b_alpha()
+            if run_alpha_screener(log_watchlist=True):
+                mark(cp, checkpoint_path, step, "done", "verdict + watchlist upsert")
+            else:
+                mark(cp, checkpoint_path, step, "FAILED", "watchlist upsert failed")
+                return 1
+        else:
+            skipped.append(step)
+    else:
+        for step in ("alpha_scout_a", "alpha_screen", "alpha_scout_b"):
+            mark(cp, checkpoint_path, step, "SKIPPED", "alpha_scout disabled")
+
     def write_analyst() -> None:
         regime = report.get("regime_matrix", {}).get("regime", "UNKNOWN")
         confidence = report.get("regime_matrix", {}).get("confidence", 0)
         section8 = ("今日無結構性世界脈絡變動，維持既定長期主軸與機率基準。"
                     if not report.get("horizon_analytics", {}).get("daily_section8_triggered")
                     else "Fixture structural inflection logged.")
-        a_text = A_TEMPLATE.format(date=args.date, regime=regime, confidence=confidence, section8=section8)
+        a_text = A_TEMPLATE.format(
+            date=args.date, regime=regime, confidence=confidence,
+            section8=section8, alpha_section=alpha_section_text(),
+        )
         if args.provider == "openai_compatible":
             prompt = ("Write Deliverable A in Traditional Chinese from this report JSON. "
                       "Only use numbers present in the report. " + json.dumps(report, ensure_ascii=False)[:12000])
@@ -330,6 +469,8 @@ def main() -> int:
                "--brief-a", str(paths["a"]), "--out", str(paths["verify"])]
         if paths["d"].exists():
             cmd += ["--brief-d", str(paths["d"])]
+        if alpha_enabled and paths["alpha_report"].exists():
+            cmd += ["--alpha-report", str(paths["alpha_report"])]
         proc = run(cmd)
         verify_data = json.loads(proc.stdout) if proc.stdout.strip() else {"passed": False, "errors": [proc.stderr]}
         if verify_data.get("passed"):
@@ -382,6 +523,9 @@ def main() -> int:
                "--verify-report", str(paths["verify"]), "--feed-report", str(paths["feeds"])]
         if paths["d"].exists():
             cmd += ["--brief-d", str(paths["d"])]
+        if alpha_enabled and paths["alpha_report"].exists():
+            cmd += ["--alpha-report", str(paths["alpha_report"]),
+                    "--watchlist", str(paths["watchlist"])]
         proc = run(cmd)
         if proc.returncode != 0:
             mark(cp, checkpoint_path, step, "FAILED", proc.stderr[:300])
@@ -417,9 +561,10 @@ def main() -> int:
             return str(path)
 
     summary = {
-        "pipeline": "MacroPulse Agent v5.0",
+        "pipeline": "MacroPulse Agent v5.1",
         "mode": args.mode, "date": args.date, "provider": args.provider,
         "skip_network": args.skip_network, "dry_run": args.dry_run,
+        "alpha_enabled": alpha_enabled,
         "steps": {k: v["status"] for k, v in cp["steps"].items()},
         "resumed_steps": skipped,
         "repairs": repairs,

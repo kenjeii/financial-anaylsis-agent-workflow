@@ -23,6 +23,7 @@ Historical runs are archived under `results/{YYYY-MM-DD}/` with the same filenam
 | Ledgers | `run_health.json → checks_detail[ledgers]` | Today's decision verdict present; forecasts present when D or Section 8 fired. |
 | Grounding compiler | `run_health.json → checks_detail[verify_compiler]` | `passed: true`; every A/D numeric claim, URL, veto and STALE rule verified. |
 | Feed acquisition | `run_health.json → checks_detail[feed_fetch]` | `error_count: 0` from `fetch_feeds.py`; otherwise inspect `feed_errors`. |
+| Alpha radar | `run_health.json → checks_detail[alpha_scout]` | Section 9 tickers match `alpha_screen_report.json`, cite ≥2 primary URLs, and disclose all crowding flags. |
 | Replay suite | `eval_scorecard.json → summary` | `failed: 0`, `pass: true`. |
 
 ## How to interpret a flag

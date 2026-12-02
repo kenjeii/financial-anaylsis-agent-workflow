@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v4.1 replay evaluation: schema -> engine invariants -> health -> B/C validator.
+"""v5.1 replay evaluation: schema -> engine -> alpha convergence -> health -> compiler.
 
 Runs three fixtures and writes results/latest/eval_scorecard.json.
 Exits non-zero if any fixture fails.
@@ -90,6 +90,9 @@ A_TEMPLATE = """# 宏觀、跨資產與 AI 情報簡報 — {date}
 
 ## 8. 世界局勢、未來預測與科技—經濟—社會脈絡（Structural Horizon Delta，v3.3）
 {section8}
+
+## 9. 動態 Alpha 雷達與觀察名單（Dynamic Watchlist Candidates）
+{alpha_section}
 """
 
 D_TEMPLATE = """# 世界局勢與未來脈絡深度簡報 — {date}（Deliverable D）
@@ -314,6 +317,58 @@ def evaluate_fixture(fixture: dict, config: dict) -> dict:
             checks["section8_triggered"] = False
             observed["engine"] = {"stderr": proc.stderr[:400]}
 
+        # 2b. v5.1 Alpha Scout convergence + deterministic screen
+        alpha_spec = fixture.get("alpha")
+        alpha_section = "今日無符合多線索收斂的候選標的。"
+        alpha_expect = expect.get("alpha") or {}
+        if alpha_spec:
+            min_clues = int(alpha_spec.get("min_clues", 2))
+            excluded = {str(x).upper() for x in
+                        ((config.get("alpha_scout") or {}).get("excluded_tickers") or [])}
+            force_flags = alpha_spec.get("force_flags") or {}
+            kept = []
+            for hyp in alpha_spec.get("hypotheses") or []:
+                urls = [c.get("url", "") for c in (hyp.get("clues") or [])]
+                if len(urls) < min_clues:
+                    continue
+                if any("eastmoney.com" in u for u in urls):
+                    continue
+                if str(hyp.get("candidate_ticker", "")).upper() in excluded:
+                    continue
+                h = json.loads(json.dumps(hyp))
+                if h.get("hypothesis_id") in force_flags:
+                    h["mock_metrics"] = {"force_flags": force_flags[h["hypothesis_id"]]}
+                kept.append(h)
+            (t / "alpha_hypotheses.json").write_text(
+                json.dumps({"date": date_str, "hypotheses": kept}, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            aproc = run([sys.executable, str(REPO / "scripts/alpha_screener.py"),
+                         "--hypotheses", str(t / "alpha_hypotheses.json"),
+                         "--out", str(t / "alpha_screen_report.json"),
+                         "--config", str(REPO / "agent_config.yaml"),
+                         "--state-dir", str(t), "--date", date_str, "--mock", "--log-watchlist"])
+            screen = _load(t / "alpha_screen_report.json") or {}
+            kept_ids = {str(h.get("hypothesis_id")) for h in kept}
+            expected_kept = set(alpha_expect.get("kept_ids") or [])
+            checks["alpha_convergence"] = kept_ids == expected_kept
+            required_flags = set(alpha_expect.get("required_flags") or [])
+            seen_flags = {f for c in (screen.get("candidates") or []) for f in (c.get("flags") or [])}
+            checks["alpha_screener"] = aproc.returncode == 0 and required_flags.issubset(seen_flags)
+            for c in screen.get("candidates") or []:
+                urls = [u for u in (c.get("clue_urls") or []) if u][:2]
+                if len(urls) < 2:
+                    continue
+                flags = c.get("flags") or []
+                alpha_section = (
+                    f"- {c.get('ticker')}（{c.get('hypothesis_id')}）WATCH_RADAR；"
+                    f"{urls[0]} 與 {urls[1]}；擁擠旗標 {', '.join(flags) if flags else '無'}。"
+                )
+            observed["alpha"] = {
+                "kept_ids": sorted(kept_ids), "flags": sorted(seen_flags),
+                "watchlist_exists": (t / "watchlist.jsonl").exists(),
+            }
+
         # 3. Deliverables
         a_text = A_TEMPLATE.format(
             date=date_str,
@@ -322,6 +377,7 @@ def evaluate_fixture(fixture: dict, config: dict) -> dict:
             section8=("今日無結構性世界脈絡變動，維持既定長期主軸與機率基準。"
                       if not (report or {}).get("horizon_analytics", {}).get("daily_section8_triggered")
                       else "Fixture structural inflection logged."),
+            alpha_section=alpha_section,
         )
         (t / "A.md").write_text(a_text, encoding="utf-8")
         (t / "B.md").write_text("太短。" if mut.get("bad_bc") else GOOD_B, encoding="utf-8")
@@ -416,17 +472,46 @@ def compiler_guard_tests(config: dict) -> dict:
             regime=report.get("regime_matrix", {}).get("regime", "UNKNOWN"),
             confidence=report.get("regime_matrix", {}).get("confidence", 0),
             section8="今日無結構性世界脈絡變動，維持既定長期主軸與機率基準。",
+            alpha_section="今日無符合多線索收斂的候選標的。",
         )
         (t / "D.md").write_text(D_TEMPLATE.format(date=date_str), encoding="utf-8")
 
-        def verify(text: str, label: str) -> dict:
+        def verify(text: str, label: str, alpha_path: Path | None = None) -> dict:
             path = t / f"{label}.md"
             path.write_text(text, encoding="utf-8")
-            vp = run([sys.executable, str(REPO / "scripts/verify_deliverables.py"),
-                      "--report", str(t / "report.json"), "--ingest", str(t / "ingest.json"),
-                      "--brief-a", str(path), "--brief-d", str(t / "D.md"),
-                      "--out", str(t / f"{label}_verify.json")])
+            cmd = [sys.executable, str(REPO / "scripts/verify_deliverables.py"),
+                   "--report", str(t / "report.json"), "--ingest", str(t / "ingest.json"),
+                   "--brief-a", str(path), "--brief-d", str(t / "D.md"),
+                   "--out", str(t / f"{label}_verify.json")]
+            if alpha_path:
+                cmd += ["--alpha-report", str(alpha_path)]
+            vp = run(cmd)
             return json.loads(vp.stdout) if vp.stdout.strip() else {"passed": False, "errors": [vp.stderr]}
+
+        alpha_report = {
+            "date": date_str,
+            "candidates": [{
+                "hypothesis_id": "alpha-guard",
+                "ticker": "GRID", "sector_benchmark": "XLU",
+                "status": "WARN", "verdict": "WATCH_RADAR",
+                "flags": ["ALREADY_EXTENDED"],
+                "clue_urls": [
+                    "https://investor.tsmc.com/english/monthly-revenue/2026",
+                    "https://www.nber.org/rss/new.xml",
+                ],
+            }],
+        }
+        (t / "alpha_screen_report.json").write_text(
+            json.dumps(alpha_report, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        alpha_good = good_a.replace(
+            "今日無符合多線索收斂的候選標的。",
+            "- GRID（alpha-guard）WATCH_RADAR；https://investor.tsmc.com/english/monthly-revenue/2026 "
+            "與 https://www.nber.org/rss/new.xml；擁擠旗標 ALREADY_EXTENDED。",
+        )
+        alpha_bad = alpha_good.replace("；擁擠旗標 ALREADY_EXTENDED。", "。")
+        alpha_ok = verify(alpha_good, "alpha_good", t / "alpha_screen_report.json")
+        alpha_flag_bad = verify(alpha_bad, "alpha_flag_omitted", t / "alpha_screen_report.json")
 
         good = verify(good_a, "good")
         veto_bad = good_a.replace("- Regime:", "- **一句話裁決：** 立即加倉。\n- Regime:", 1)
@@ -434,6 +519,11 @@ def compiler_guard_tests(config: dict) -> dict:
         url_bad = good_a + "\nSource: https://caifuhao.eastmoney.com/news/123 for details.\n"
         url = verify(url_bad, "blocked_url")
 
+        checks["alpha_section_passes"] = bool(alpha_ok.get("passed"))
+        checks["alpha_flag_omission_rejected"] = (
+            not alpha_flag_bad.get("passed")
+            and any("ALREADY_EXTENDED" in e for e in alpha_flag_bad.get("errors", []))
+        )
         checks["good_deliverable_passes"] = bool(good.get("passed"))
         checks["veto_violation_rejected"] = (
             not veto.get("passed")
@@ -447,6 +537,7 @@ def compiler_guard_tests(config: dict) -> dict:
             "good_errors": good.get("errors", [])[:3],
             "veto_errors": veto.get("errors", [])[:3],
             "url_errors": url.get("errors", [])[:3],
+            "alpha_errors": alpha_flag_bad.get("errors", [])[:3],
         }
     return {"pass": all(checks.values()), "checks": checks, "observed": observed}
 
@@ -472,7 +563,7 @@ def main() -> int:
     guard = compiler_guard_tests(config)
     scorecard = {
         "generated_utc": datetime.now(timezone.utc).isoformat(),
-        "framework": "MacroPulse Agent v5.0 replay eval + compiler guard",
+        "framework": "MacroPulse Agent v5.1 replay eval + alpha + compiler guard",
         "summary": summary,
         "pass": summary["failed"] == 0 and summary["total"] >= 3 and guard["pass"],
         "fixtures": results,

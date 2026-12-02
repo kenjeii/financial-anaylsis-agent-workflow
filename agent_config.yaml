@@ -88,3 +88,23 @@ privacy:
     - unix_user_path
     - email_address
     - generic_token
+
+alpha_scout:
+  enabled: true
+  min_clues: 2
+  max_candidates_per_run: 2
+  extended_ret_20d_pct: 35.0
+  extended_pct_from_sma20: 20.0
+  max_qqq_corr_warning: 0.85
+  min_bars: 40
+  min_avg_dollar_volume_m: 5.0
+  excluded_tickers:
+    - SGOV
+    - GLD
+    - IQQ
+    - QQQ
+    - NVDA
+    - CIBR
+    - SOFI
+    - BTC
+    - BTC/USD

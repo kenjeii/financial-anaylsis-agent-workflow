@@ -1,13 +1,66 @@
 {
-  "generated_utc": "2026-12-02T13:36:44.831041+00:00",
-  "framework": "MacroPulse Agent v5.0 replay eval + compiler guard",
+  "generated_utc": "2026-12-02T16:23:09.061355+00:00",
+  "framework": "MacroPulse Agent v5.1 replay eval + alpha + compiler guard",
   "summary": {
-    "total": 3,
-    "passed": 3,
+    "total": 4,
+    "passed": 4,
     "failed": 0
   },
   "pass": true,
   "fixtures": [
+    {
+      "fixture": "alpha_clue_convergence",
+      "pass": true,
+      "checks": {
+        "schema_valid": true,
+        "engine_ok": true,
+        "hygiene_passed": true,
+        "section8_triggered": true,
+        "alpha_convergence": true,
+        "alpha_screener": true,
+        "health_ran": true,
+        "health_flags_required": true,
+        "health_flags_forbidden": true,
+        "bc_validator": true
+      },
+      "observed": {
+        "schema": {
+          "valid": true,
+          "errors": []
+        },
+        "engine": {
+          "regime": "NEUTRAL_TRANSITION",
+          "vetoes": [
+            "VETO_DGS10_CEILING",
+            "VETO_CURVE_FLOOR",
+            "VETO_REPO_STRESS"
+          ],
+          "primary_share_pct": 100.0,
+          "section8": false,
+          "prob_shift_count": 0
+        },
+        "alpha": {
+          "kept_ids": [
+            "alpha-good"
+          ],
+          "flags": [
+            "ALREADY_EXTENDED",
+            "DISGUISED_QQQ_BETA"
+          ],
+          "watchlist_exists": true
+        },
+        "health": {
+          "overall_status": "DEGRADED",
+          "flags": [
+            "FEED_FETCH_ERRORS"
+          ]
+        },
+        "bc": {
+          "passed": true,
+          "errors": []
+        }
+      }
+    },
     {
       "fixture": "horizon_inflection_10pp",
       "pass": true,
@@ -149,6 +202,8 @@
   "compiler_guard": {
     "pass": true,
     "checks": {
+      "alpha_section_passes": true,
+      "alpha_flag_omission_rejected": true,
       "good_deliverable_passes": true,
       "veto_violation_rejected": true,
       "blocked_url_rejected": true
@@ -160,6 +215,9 @@
       ],
       "url_errors": [
         "A: blocked secondary domain in deliverable: https://caifuhao.eastmoney.com/news/123"
+      ],
+      "alpha_errors": [
+        "A Section 9: GRID has ALREADY_EXTENDED but the flag is not disclosed"
       ]
     }
   }

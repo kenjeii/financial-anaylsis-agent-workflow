@@ -39,6 +39,8 @@ STALE_CORE = [
     "DGS10", "DFII10", "DGS2", "DGS3MO", "T10Y2Y", "SOFR", "IORB",
     "BAMLH0A0HYM2", "BAMLH0A3HYC", "BAMLC0A0CM", "HY_CREDIT_SPREAD",
 ]
+A_ALPHA_HEADING = "9. 動態 Alpha"
+ALPHA_NO_CANDIDATE = "今日無符合多線索收斂的候選標的。"
 
 
 def _host(url: str) -> str:
@@ -182,12 +184,45 @@ def check_grounding(text: str, corpus: str, label: str, errors: list) -> None:
         errors.append(f"{label}: numeric claim not grounded in report/ingest: {norm}")
 
 
+def check_alpha_section(a_text: str, alpha_data: dict, errors: list) -> None:
+    """v5.1: Section 9 tickers must be screened, multi-source and flag-honest."""
+    if A_ALPHA_HEADING not in a_text:
+        errors.append("A: missing required Section 9 Dynamic Watchlist Candidates")
+        return
+    section = a_text.split(A_ALPHA_HEADING, 1)[1]
+    if ALPHA_NO_CANDIDATE in section:
+        return
+    candidates = alpha_data.get("candidates") if isinstance(alpha_data, dict) else []
+    by_ticker = {str(c.get("ticker", "")).upper(): c for c in candidates or []}
+    section_urls = extract_urls(section)
+    if len(section_urls) < 2:
+        errors.append("A Section 9: fewer than 2 primary URLs cited")
+    for url in section_urls:
+        if _blocked(_host(url)):
+            errors.append(f"A Section 9: blocked secondary domain {url}")
+    mentioned = [t for t in by_ticker if re.search(r"\b" + re.escape(t) + r"\b", section, re.I)]
+    if not mentioned:
+        errors.append("A Section 9: no ticker found in alpha_screen_report.json")
+        return
+    for ticker in mentioned:
+        c = by_ticker[ticker]
+        if str(c.get("status", "")).upper() == "REJECT":
+            errors.append(f"A Section 9: {ticker} was REJECT by alpha_screener.py")
+        clues = [u for u in (c.get("clue_urls") or []) if u]
+        if len(clues) < 2:
+            errors.append(f"A Section 9: {ticker} has fewer than 2 independent clue URLs")
+        for flag in c.get("flags") or []:
+            if flag not in section:
+                errors.append(f"A Section 9: {ticker} has {flag} but the flag is not disclosed")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify Deliverable A/D grounding and physics rules")
     parser.add_argument("--report", required=True)
     parser.add_argument("--ingest", required=True)
     parser.add_argument("--brief-a", required=True)
     parser.add_argument("--brief-d")
+    parser.add_argument("--alpha-report", help="v5.1: alpha_screen_report.json to validate Section 9")
     parser.add_argument("--out", default="verify_report.json")
     args = parser.parse_args()
 
@@ -210,6 +245,8 @@ def main() -> int:
     check_grounding(a_text, corpus, "A", errors)
     if d_text:
         check_grounding(d_text, corpus, "D", errors)
+    if args.alpha_report and Path(args.alpha_report).exists():
+        check_alpha_section(a_text, json.loads(Path(args.alpha_report).read_text(encoding="utf-8")), errors)
 
     result = {
         "generated_utc": datetime.now(timezone.utc).isoformat(),

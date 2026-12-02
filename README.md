@@ -5,12 +5,12 @@ A primary-source-gated autonomous workflow that turns macro regime data, cross-a
 ![Python 3](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Zero external dependencies](https://img.shields.io/badge/dependencies-stdlib--only-green)
 ![Alpaca Free API](https://img.shields.io/badge/Alpaca-Free%20API-purple)
-![Version](https://img.shields.io/badge/version-v5.0.0-orange)
-![3-Agent Architecture](https://img.shields.io/badge/agents-Collector%20%E2%86%92%20Analyst%20%E2%86%92%20Voice-blueviolet)
+![Version](https://img.shields.io/badge/version-v5.1.0-orange)
+![4-Agent Architecture](https://img.shields.io/badge/agents-Collector%20%E2%86%92%20Alpha%20Scout%20%E2%86%92%20Analyst%20%E2%86%92%20Voice-blueviolet)
 ![Code-First Runtime](https://img.shields.io/badge/runtime-Code--First%20%2B%20Grounding%20Compiler-blue)
 ![CI](https://github.com/kenjeii/financial-anaylsis-agent-workflow/actions/workflows/ci.yml/badge.svg)
 
-v5.0 pushes every deterministic task — feed fetching, schema validation, numeric grounding, veto/stale checks and privacy scanning — into zero-dependency Python. LLMs only do open-web retrieval, causal reasoning and writing, under a Grounding Compiler. The whole DAG is executable via `run_pipeline.py` and guarded by GitHub Actions. No credentials, personal state, decision history, forecast history, or unsanitized briefs are committed.
+v5.1 keeps the v5.0 code-first runtime and adds **clue-driven alpha discovery**: two independent primary clues → deterministic price/beta/crowding screen → adversarial primary verification → graded watchlist. LLMs only do open-web retrieval, causal reasoning and writing, under a Grounding Compiler that now also validates Section 9. The whole DAG is executable via `run_pipeline.py` and guarded by GitHub Actions. No credentials, personal state, decision history, forecast history, or unsanitized briefs are committed.
 
 ---
 
@@ -75,7 +75,8 @@ flowchart TB
     FF["fetch_feeds.py<br/>ThreadPoolExecutor<br/>FRED · Farside · Fed · CISA<br/>HN · HF · DefiLlama · Metaculus<br/>Polymarket · NBER · BIS"]
     SC["schemas/ingest_schema.py<br/>boundary gate"]
     DS["diff_and_state.py<br/>offline quant core"]
-    VC["verify_deliverables.py<br/>Grounding Compiler<br/>numbers · URLs · veto · STALE"]
+    ALPHA["alpha_screener.py<br/>60D SIP bars · crowding flags<br/>watchlist.jsonl"]
+    VC["verify_deliverables.py<br/>Grounding Compiler<br/>numbers · URLs · veto · STALE · Section 9"]
     BC["--validate-bc"]
     HC["health_check.py<br/>run_health.json"]
     EV["evals/run_eval.py<br/>replay + compiler guard"]
@@ -84,6 +85,7 @@ flowchart TB
 
   subgraph LLM["Isolated LLM roles"]
     CO["01_collector.md<br/>English open-web enrichment only"]
+    AS["04_alpha_scout.md<br/>2 clues → screen → verify"]
     AN["02_analyst.md<br/>A + D from report"]
     VO["03_voice.md<br/>B + C from bc_angle"]
   end
@@ -96,6 +98,9 @@ flowchart TB
   FA --> CO
   CO --> SC
   SC --> DS
+  DS --> AS
+  AS --> ALPHA
+  ALPHA --> AN
   DS --> AN
   DS --> VO
   AN --> VC
@@ -105,6 +110,7 @@ flowchart TB
   VC --> HC
   BC --> HC
   DS --> HC
+  ALPHA --> HC
   FF -- "feed_errors" --> HC
   HC --> EX
   EV --> EX
@@ -115,13 +121,14 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-  S["SKILL.md<br/>v5.0 dispatcher · DAG · hard gates"]
+  S["SKILL.md<br/>v5.1 dispatcher · DAG · hard gates"]
 
   subgraph SRC["scripts + runtime"]
     RP["run_pipeline.py<br/>DAG · checkpoint · self-repair"]
     F["fetch_alpaca.py<br/>bars + news · env credentials"]
     FF["fetch_feeds.py<br/>concurrent primary feeds"]
     D["diff_and_state.py<br/>offline quant core · validator"]
+    AS["alpha_screener.py<br/>crowding gate · watchlist"]
     VC["verify_deliverables.py<br/>Grounding Compiler"]
     HC["health_check.py<br/>run_health.json"]
     EX["export_results.py<br/>sanitized results/"]
@@ -146,6 +153,7 @@ flowchart TB
     S3["portfolio_brief_state.json"]
     S4["decision_log.jsonl"]
     S5["forecast_log.jsonl"]
+    S6["watchlist.jsonl"]
   end
 
   S --> RP
@@ -158,7 +166,9 @@ flowchart TB
   D --> S3
   D --> S4
   D --> S5
-  D --> VC
+  D --> AS
+  AS --> S6
+  AS --> VC
   VC --> HC
   HC --> EX
   S --> R1
@@ -176,7 +186,7 @@ flowchart TB
 
 | Deliverable | File | Trigger | Format | Purpose |
 | :--- | :--- | :--- | :--- | :--- |
-| **A — Portfolio Brief** | `{YYYY-MM-DD}.md` | Daily | Full brief with 8 sections | Macro regime, veto gates, trigger distances, cross-asset divergences, portfolio risk, conditional playbooks, structural horizon delta |
+| **A — Portfolio Brief** | `{YYYY-MM-DD}.md` | Daily | Full brief with 9 sections | Macro regime, veto gates, trigger distances, cross-asset divergences, portfolio risk, conditional playbooks, structural horizon delta, Section 9 Dynamic Watchlist |
 | **B — Reader Digest** | `{YYYY-MM-DD}-digest.md` | Daily | 380–700 chars | Single-battlefield market story for general readers; first person, high emotion, no portfolio leakage |
 | **C — X Post** | `{YYYY-MM-DD}-x.md` | Daily | 110–210 chars, hard cap 280 | High-engagement post routed by `bc_angle` |
 | **D — World Horizon Brief** | `{YYYY-MM-DD}-horizon.md` | Weekly or on demand | Deep brief | Four-pillar world scan, cross-pillar transmission, falsifiable 6–12M / 1–3Y / 3–5Y forecast matrix, long-horizon portfolio lens |
@@ -196,7 +206,8 @@ Section 8 of Deliverable A expands only on a structural inflection or a forecast
 - **Code-first acquisition.** `fetch_feeds.py` concurrently fetches all fixed-format primary sources with the Python standard library; failures are recorded in `feed_errors` instead of silently poisoning reports.
 - **Grounding Compiler.** `verify_deliverables.py` checks A/D numeric claims, URLs, active veto consistency, STALE isolation and required sections; failures are returned to the Analyst for up to two repair rounds.
 - **Executable runtime.** `run_pipeline.py` runs the full DAG with checkpoint resume, `mock` / `openai_compatible` providers, `--dry-run`, `--skip-network` and optional result publishing.
-- **CI as a quality gate.** GitHub Actions compiles every Python file, replays three fixtures plus compiler-violation tests, smoke-tests the mock pipeline and scans tracked files for secrets/PII (`--tracked-only`) on every push and PR, so ignored runtime artifacts never create false positives.
+- **Clue-driven alpha discovery.** `agents/04_alpha_scout.md` requires ≥2 independent primary clues; `alpha_screener.py` applies deterministic 60D crowding/beta/liquidity flags; the graded `watchlist.jsonl` is measured at T+20/T+60. Section 9 is compiler-checked and never reaches B/C.
+- **CI as a quality gate.** GitHub Actions compiles every Python file, replays fixtures plus alpha/compiler-violation tests, smoke-tests the mock pipeline and scans tracked files for secrets/PII (`--tracked-only`) on every push and PR, so ignored runtime artifacts never create false positives.
 
 ---
 
@@ -263,6 +274,7 @@ python3 scripts/diff_and_state.py \
 ```bash
 # Offline end-to-end smoke test (no credentials, no network)
 python3 run_pipeline.py --mode daily --provider mock --skip-network
+# Add --skip-alpha to disable the optional Alpha Scout stage
 
 # Live run with LLM roles (reads LLM_API_KEY / LLM_BASE_URL / LLM_MODEL from env)
 python3 run_pipeline.py --mode daily --provider openai_compatible --publish-results
@@ -280,7 +292,7 @@ Every run now publishes a structured, sanitized evidence chain. Paste this repo 
 | Artifact | Direct link | Purpose |
 | :--- | :--- | :--- |
 | AI health file | [`results/latest/run_health.json`](results/latest/run_health.json) | `HEALTHY` / `DEGRADED` / `SILENT_FAILURE_DETECTED`, explicit silent-failure codes, per-check observations, auditor hints |
-| Replay scorecard | [`results/latest/eval_scorecard.json`](results/latest/eval_scorecard.json) | Schema → engine invariants → health → B/C validator across three fixtures |
+| Replay scorecard | [`results/latest/eval_scorecard.json`](results/latest/eval_scorecard.json) | Schema → engine invariants → alpha convergence → health → B/C validator across four fixtures |
 | Manifest | [`results/latest/audit_manifest.json`](results/latest/audit_manifest.json) | Generation time, git commit, config version, checksums, sanitizer actions |
 | Deliverable A | [`results/latest/deliverable_a.md`](results/latest/deliverable_a.md) | Full macro / cross-asset / portfolio brief (privacy lines redacted) |
 | Deliverable B | [`results/latest/deliverable_b.md`](results/latest/deliverable_b.md) | Reader digest |

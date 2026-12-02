@@ -30,12 +30,18 @@ CRITICAL_FLAGS = {
     "LEDGER_NOT_UPDATED",
     "DELIVERABLE_A_MISSING",
 }
-WARNING_FLAGS = {"FARSIDE_PROVISIONAL_OR_INCOMPLETE", "FEED_FETCH_ERRORS"}
+WARNING_FLAGS = {
+    "FARSIDE_PROVISIONAL_OR_INCOMPLETE", "FEED_FETCH_ERRORS",
+    "ALPHA_CROWDING_UNDISCLOSED", "ALPHA_WATCHLIST_MISSING",
+}
 CRITICAL_FLAGS.add("VERIFY_COMPILER_FAILED")
 
 HINT_MAP = {
     "VERIFY_COMPILER_FAILED": "Run scripts/verify_deliverables.py and fix every error before export; errors list is embedded in verify_report.json.",
     "FEED_FETCH_ERRORS": "Inspect feed_errors from fetch_feeds.py; failures degrade silently if the Collector reuses stale base-ingest values.",
+    "ALPHA_CROWDING_UNDISCLOSED": "Check Section 9 of Deliverable A against alpha_screen_report.json; every ALREADY_EXTENDED / DISGUISED_QQQ_BETA / ILLIQUID_OR_MISSING flag must be disclosed.",
+    "ALPHA_WATCHLIST_MISSING": "alpha_scout is enabled but watchlist.jsonl was not found; run alpha_screener.py --log-watchlist.",
+
 
     "ALPACA_DEGRADED_OR_MISSING": "Check fetch_alpaca.py stdout, feed=sip window (now-20m), adjustment=all, and any SUSPECT_TICK flag in alpaca_analytics.data_quality_flags.",
     "FRED_EMPTY_OR_STALE_SPIKE": "Check that every fredgraph.csv URL carried &cosd=; verify the dated last row and that Deliverable A quotes the stale date instead of calling it today's move.",
@@ -377,6 +383,35 @@ def build_report(args) -> dict:
             {"error_count": len(feed_errors), "sources_status": feed_data.get("sources_status", {})},
             {"error_count": 0})
 
+    # 11. Alpha Scout screen and watchlist ledger (v5.1)
+    alpha_path = Path(args.alpha_report) if args.alpha_report else _first_existing(root, [
+        "alpha_screen_report.json", "data/state/alpha_screen_report.json",
+    ])
+    watchlist_path = Path(args.watchlist) if args.watchlist else _first_existing(root, [
+        "watchlist.jsonl", "data/state/watchlist.jsonl",
+    ])
+    alpha_data = _load_json(alpha_path, {}) or {}
+    alpha_enabled = bool((config.get("alpha_scout") or {}).get("enabled"))
+    if alpha_enabled and alpha_data:
+        undisclosed = []
+        for cand in alpha_data.get("candidates") or []:
+            flags_now = cand.get("flags") or []
+            if cand.get("status") == "REJECT" or any(f == "ILLIQUID_OR_MISSING" for f in flags_now):
+                undisclosed.append({"ticker": cand.get("ticker"), "reason": "REJECT/ILLIQUID"})
+        if undisclosed:
+            _add_flag(flags, "ALPHA_CROWDING_UNDISCLOSED",
+                      "Alpha screen contains rejected or illiquid candidates; verify Section 9 disclosure",
+                      undisclosed, {"disclosed_in_section9": True})
+        if not watchlist_path or not watchlist_path.exists():
+            _add_flag(flags, "ALPHA_WATCHLIST_MISSING",
+                      "Alpha Scout enabled but watchlist.jsonl is missing",
+                      str(watchlist_path), "exists")
+    _detail(checks, "alpha_scout", "WARN" if any(
+        f["code"] in ("ALPHA_CROWDING_UNDISCLOSED", "ALPHA_WATCHLIST_MISSING") for f in flags) else "PASS",
+        {"alpha_report": _rel(alpha_path, root), "watchlist": _rel(watchlist_path, root),
+         "candidates": len(alpha_data.get("candidates") or [])},
+        {"enabled": alpha_enabled})
+
     codes = {f["code"] for f in flags}
     if codes & CRITICAL_FLAGS:
         overall = "SILENT_FAILURE_DETECTED"
@@ -413,6 +448,8 @@ def build_report(args) -> dict:
             "brief_d": _rel(d_path, root),
             "verify_report": _rel(verify_path, root),
             "feed_report": _rel(feed_path, root),
+            "alpha_report": _rel(alpha_path, root),
+            "watchlist": _rel(watchlist_path, root),
         },
     }
 
@@ -433,6 +470,8 @@ def main() -> int:
     parser.add_argument("--forecast-log")
     parser.add_argument("--verify-report")
     parser.add_argument("--feed-report")
+    parser.add_argument("--alpha-report")
+    parser.add_argument("--watchlist")
     parser.add_argument("--engine", default="scripts/diff_and_state.py")
     parser.add_argument("--date")
     parser.add_argument("--out", default="results/latest/run_health.json")

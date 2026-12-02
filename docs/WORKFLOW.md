@@ -1,4 +1,4 @@
-# Workflow data flow (v5.0.0)
+# Workflow data flow (v5.1.0)
 
 ```
 English WebFetch / WebSearch          Alpaca Free API
@@ -31,7 +31,8 @@ English WebFetch / WebSearch          Alpaca Free API
                        │
                        ▼
   fetch_feeds.py → feed_skeleton.json (deterministic backbone + feed_errors)
-  verify_deliverables.py → verify_report.json (Grounding Compiler)
+  alpha_screener.py → alpha_screen_report.json + watchlist.jsonl (60D crowding gate)
+  verify_deliverables.py → verify_report.json (Grounding Compiler, incl. Section 9)
   run_pipeline.py (checkpoint + self-repair x2) orchestrates the full DAG
   health_check.py → run_health.json (silent-failure flags for AI auditors)
   evals/run_eval.py → eval_scorecard.json (3 replay fixtures)
@@ -51,9 +52,11 @@ English WebFetch / WebSearch          Alpaca Free API
 
 4. **Compute offline** — `python3 scripts/diff_and_state.py --ingest latest_ingest.json --state portfolio_brief_state.json > report_last_run.json`. This is the only step that mutates state. Read `source_hygiene_report`, `horizon_analytics`, `regime_matrix`, `veto_conditions`, `alerts`, `regime_flags`, `divergences`, `trigger_distances`, `indicators`, `alpaca_analytics`, `portfolio_diagnostics`, `event_risk`, `structured_canaries`, `btc_etf_summary`, `new_signals`, `decision_log_grades`, and `bc_angle`.
 
-5. **Write and validate** — `agents/02_analyst.md` writes A/D from `report_last_run.json`; `agents/03_voice.md` writes B/C from `bc_angle` only. Apply the mandatory Humanizer pass, then run `--validate-bc` until `passed: true`. Upsert decisions with `--log-decision` and forecasts with `--log-forecast`.
+5. **Alpha Scout (optional, `--skip-alpha` to disable)** — `agents/04_alpha_scout.md` Phase A requires ≥2 independent primary clues → `alpha_hypotheses.json`; `alpha_screener.py` applies 60D SIP crowding/beta/liquidity flags → `alpha_screen_report.json` and graded `watchlist.jsonl`; Phase B adds primary-verified verdicts. Section 9 of A is compiler-checked.
 
-6. **Audit and publish** — `python3 scripts/health_check.py --date YYYY-MM-DD --out results/latest/run_health.json`, `python3 evals/run_eval.py`, then `python3 scripts/export_results.py --date YYYY-MM-DD --brief-a ... --brief-b ... --brief-c ... --brief-d ...`. The exporter aborts on secrets and redacts privacy fields before writing to `results/`.
+6. **Write and validate** — `agents/02_analyst.md` writes A/D from `report_last_run.json`; `agents/03_voice.md` writes B/C from `bc_angle` only. Apply the mandatory Humanizer pass, then run `--validate-bc` until `passed: true`. Upsert decisions with `--log-decision` and forecasts with `--log-forecast`.
+
+7. **Audit and publish** — `python3 scripts/health_check.py --date YYYY-MM-DD --out results/latest/run_health.json`, `python3 evals/run_eval.py`, then `python3 scripts/export_results.py --date YYYY-MM-DD --brief-a ... --brief-b ... --brief-c ... --brief-d ...`. The exporter aborts on secrets and redacts privacy fields before writing to `results/`.
 
 ## File contracts
 
@@ -65,6 +68,8 @@ English WebFetch / WebSearch          Alpaca Free API
 - `schemas/ingest_schema.py` — stdlib boundary validator; `load_simple_yaml()` is shared by the health and export scripts.
 - `run_health.json` — silent-failure report for AI auditors; `overall_status`, `silent_failure_flags`, `checks_detail`, `auditor_hints`.
 - `eval_scorecard.json` — replay pass/fail scorecard from `evals/run_eval.py`.
+- `alpha_hypotheses.json` — v5.1 Phase A output: ≥2 primary clues per candidate, mechanism, benchmark, invalidation.
+- `alpha_screen_report.json` / `watchlist.jsonl` — deterministic 60D crowding screen and idempotent graded watchlist (T+20/T+60).
 - `results/{date}/`, `results/latest/` — sanitized public evidence chain plus `audit_manifest.json`.
 
 ## Hard gates

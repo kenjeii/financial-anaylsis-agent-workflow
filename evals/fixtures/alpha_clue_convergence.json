@@ -1,0 +1,79 @@
+{
+  "name": "alpha_clue_convergence",
+  "description": "Two-primary-clue convergence, single-clue rejection, blocked-source rejection, and ALREADY_EXTENDED crowd flag.",
+  "date": "2026-12-02",
+  "mutations": {
+    "fred_lag_days": 1,
+    "farside": {
+      "latest_status": "VERIFIED",
+      "fund_columns": 12,
+      "total_m": -314.4,
+      "fund_sum_m": -314.4
+    },
+    "add_blocked_signal": false,
+    "horizon_shift": null,
+    "skip_decision_log": false,
+    "bad_bc": false
+  },
+  "alpha": {
+    "min_clues": 2,
+    "hypotheses": [
+      {
+        "hypothesis_id": "alpha-good",
+        "clues": [
+          {"url": "https://investor.tsmc.com/english/monthly-revenue/2026", "source": "TSMC IR"},
+          {"url": "https://www.nber.org/rss/new.xml", "source": "NBER"}
+        ],
+        "mechanism": "AI infrastructure demand plus empirical productivity evidence",
+        "candidate_ticker": "GRID",
+        "sector_benchmark": "XLU",
+        "invalidation": "Capex guidance cut"
+      },
+      {
+        "hypothesis_id": "alpha-single",
+        "clues": [
+          {"url": "https://www.nber.org/rss/new.xml", "source": "NBER"}
+        ],
+        "mechanism": "single headline",
+        "candidate_ticker": "SMH",
+        "sector_benchmark": "QQQ",
+        "invalidation": "n/a"
+      },
+      {
+        "hypothesis_id": "alpha-blocked",
+        "clues": [
+          {"url": "https://caifuhao.eastmoney.com/news/123", "source": "Chinese secondary"},
+          {"url": "https://www.nber.org/rss/new.xml", "source": "NBER"}
+        ],
+        "mechanism": "blocked source",
+        "candidate_ticker": "QQQ",
+        "sector_benchmark": "QQQ",
+        "invalidation": "n/a"
+      }
+    ],
+    "force_flags": {
+      "alpha-good": ["ALREADY_EXTENDED"]
+    }
+  },
+  "expect": {
+    "schema_valid": true,
+    "engine_ok": true,
+    "hygiene_passed": true,
+    "section8_triggered": false,
+    "bc_validator": true,
+    "flags_required": [],
+    "flags_forbidden": [
+      "ALPACA_DEGRADED_OR_MISSING",
+      "FRED_EMPTY_OR_STALE_SPIKE",
+      "FARSIDE_PROVISIONAL_OR_INCOMPLETE",
+      "HORIZON_FEED_SILENT_EMPTY",
+      "SOURCE_HYGIENE_BREACH",
+      "BC_VALIDATION_FAILED_OR_MISSING"
+    ],
+    "alpha": {
+      "rejected_ids": ["alpha-single", "alpha-blocked"],
+      "kept_ids": ["alpha-good"],
+      "required_flags": ["ALREADY_EXTENDED"]
+    }
+  }
+}
