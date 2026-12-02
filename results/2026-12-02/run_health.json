@@ -1,0 +1,167 @@
+{
+  "generated_utc": "2026-12-02T13:07:34.805922+00:00",
+  "date": "2026-12-02",
+  "overall_status": "DEGRADED",
+  "silent_failure_flags": [
+    {
+      "code": "FARSIDE_PROVISIONAL_OR_INCOMPLETE",
+      "severity": "WARNING",
+      "message": "Latest Farside row is provisional or incomplete and cannot drive BTC thresholds",
+      "observed": {
+        "latest_date": "2026-12-02",
+        "status": "PROVISIONAL",
+        "fund_columns_present": 0,
+        "total_m": 0.0,
+        "fund_sum_m": 0.0
+      },
+      "expected": {
+        "status": "VERIFIED",
+        "fund_columns_present": 12,
+        "sum_tolerance_m": 0.5
+      }
+    }
+  ],
+  "checks_detail": [
+    {
+      "check": "alpaca",
+      "status": "PASS",
+      "observed": {
+        "status": "OK",
+        "symbols_found": 24,
+        "missing": []
+      },
+      "expected": {
+        "status": "OK",
+        "symbols_expected": 24
+      },
+      "delta": ""
+    },
+    {
+      "check": "fred",
+      "status": "PASS",
+      "observed": {
+        "series_count": 28,
+        "empty": [],
+        "stale_core": []
+      },
+      "expected": {
+        "core_series": [
+          "DGS10",
+          "BAMLH0A0HYM2",
+          "SOFR"
+        ],
+        "max_daily_age_days": 7
+      },
+      "delta": ""
+    },
+    {
+      "check": "derived_date_alignment",
+      "status": "PASS",
+      "observed": "all derived series within threshold",
+      "expected": {
+        "checked": [
+          "SOFR_IORB_SPREAD",
+          "FED_NET_LIQUIDITY",
+          "IMPLIED_10Y_BREAKEVEN",
+          "CCC_HY_SPREAD"
+        ],
+        "spread_lag_days": 5
+      },
+      "delta": ""
+    },
+    {
+      "check": "farside",
+      "status": "WARN",
+      "observed": {
+        "latest_date": "2026-12-02",
+        "status": "PROVISIONAL",
+        "fund_columns_present": 0,
+        "total_m": 0.0,
+        "fund_sum_m": 0.0
+      },
+      "expected": {
+        "status": "VERIFIED",
+        "fund_columns_present": 12
+      },
+      "delta": ""
+    },
+    {
+      "check": "horizon_feeds",
+      "status": "PASS",
+      "observed": {
+        "horizon_signals": 7,
+        "snapshots": 8,
+        "section8_triggered": false
+      },
+      "expected": {
+        "world_horizon_enabled": true
+      },
+      "delta": ""
+    },
+    {
+      "check": "source_hygiene",
+      "status": "PASS",
+      "observed": {
+        "market_primary_pct": 100.0,
+        "horizon_primary_pct": 100.0
+      },
+      "expected": {
+        "primary_share_min_pct": 70.0
+      },
+      "delta": ""
+    },
+    {
+      "check": "bc_validator",
+      "status": "PASS",
+      "observed": {
+        "passed": true,
+        "errors": [],
+        "b_chars": 381,
+        "c_chars": 140
+      },
+      "expected": {
+        "passed": true
+      },
+      "delta": ""
+    },
+    {
+      "check": "deliverable_a",
+      "status": "PASS",
+      "observed": "[REDACTED_PII]\\WorkBuddy AI\\2026-11-24-19-04-07\\.workbuddy-ai\\briefs\\2026-12-02.md",
+      "expected": "exists",
+      "delta": ""
+    },
+    {
+      "check": "ledgers",
+      "status": "PASS",
+      "observed": {
+        "decision_today": true,
+        "forecast_required": true,
+        "forecast_today": 4
+      },
+      "expected": {
+        "decision_today": true
+      },
+      "delta": ""
+    }
+  ],
+  "auditor_hints": [
+    "Re-fetch farside.co.uk/btc and confirm all 12 fund cells plus the rightmost total; never use a PROVISIONAL row for BTC action thresholds."
+  ],
+  "config_snapshot": {
+    "agent_version": "4.1.0",
+    "primary_share_min_pct": 70.0,
+    "world_horizon": true,
+    "require_humanizer_pass": true
+  },
+  "inputs": {
+    "alpaca": "[REDACTED_PII]\\WorkBuddy AI\\2026-11-24-19-04-07\\.workbuddy-ai\\state\\alpaca_latest.json",
+    "ingest": "[REDACTED_PII]\\WorkBuddy AI\\2026-11-24-19-04-07\\.workbuddy-ai\\state\\latest_ingest.json",
+    "report": "[REDACTED_PII]\\WorkBuddy AI\\2026-11-24-19-04-07\\.workbuddy-ai\\state\\report_v33_2026-12-02_logged.json",
+    "state": "[REDACTED_PII]\\WorkBuddy AI\\2026-11-24-19-04-07\\.workbuddy-ai\\state\\portfolio_brief_state.json",
+    "brief_a": "[REDACTED_PII]\\WorkBuddy AI\\2026-11-24-19-04-07\\.workbuddy-ai\\briefs\\2026-12-02.md",
+    "brief_b": "[REDACTED_PII]\\WorkBuddy AI\\2026-11-24-19-04-07\\.workbuddy-ai\\briefs\\2026-12-02-digest.md",
+    "brief_c": "[REDACTED_PII]\\WorkBuddy AI\\2026-11-24-19-04-07\\.workbuddy-ai\\briefs\\2026-12-02-x.md",
+    "brief_d": "[REDACTED_PII]\\WorkBuddy AI\\2026-11-24-19-04-07\\.workbuddy-ai\\briefs\\2026-12-02-horizon.md"
+  }
+}

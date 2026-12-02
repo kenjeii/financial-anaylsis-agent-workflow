@@ -2,3 +2,12 @@ system-commandline-sentinel-files/
 __pycache__/
 *.pyc
 .env
+
+# v5.0 runtime artifacts (public repo keeps only results/ snapshots)
+/data/state/
+/data/briefs/
+/feed_skeleton.json
+/report_last_run.json
+/verify_report.json
+/run_health.json
+/run_checkpoint.json

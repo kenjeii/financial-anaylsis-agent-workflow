@@ -1,0 +1,34 @@
+{
+  "name": "stale_and_provisional",
+  "description": "Silent failures: stale core FRED prints, incomplete Farside row, blocked secondary source, failed reader copy and missing decision ledger.",
+  "date": "2026-12-02",
+  "mutations": {
+    "fred_lag_days": 12,
+    "farside": {
+      "latest_status": "PROVISIONAL",
+      "fund_columns": 11,
+      "total_m": -100.0,
+      "fund_sum_m": -250.0
+    },
+    "add_blocked_signal": true,
+    "horizon_shift": null,
+    "skip_decision_log": true,
+    "bad_bc": true
+  },
+  "expect": {
+    "schema_valid": false,
+    "engine_ok": true,
+    "hygiene_passed": false,
+    "section8_triggered": false,
+    "bc_validator": false,
+    "flags_required": [
+      "FRED_EMPTY_OR_STALE_SPIKE",
+      "SPREAD_DATE_MISMATCH_LAG",
+      "FARSIDE_PROVISIONAL_OR_INCOMPLETE",
+      "SOURCE_HYGIENE_BREACH",
+      "BC_VALIDATION_FAILED_OR_MISSING",
+      "LEDGER_NOT_UPDATED"
+    ],
+    "flags_forbidden": []
+  }
+}

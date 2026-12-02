@@ -5,9 +5,12 @@ A primary-source-gated autonomous workflow that turns macro regime data, cross-a
 ![Python 3](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Zero external dependencies](https://img.shields.io/badge/dependencies-stdlib--only-green)
 ![Alpaca Free API](https://img.shields.io/badge/Alpaca-Free%20API-purple)
-![Version](https://img.shields.io/badge/version-v3.3.0-orange)
+![Version](https://img.shields.io/badge/version-v5.0.0-orange)
+![3-Agent Architecture](https://img.shields.io/badge/agents-Collector%20%E2%86%92%20Analyst%20%E2%86%92%20Voice-blueviolet)
+![Code-First Runtime](https://img.shields.io/badge/runtime-Code--First%20%2B%20Grounding%20Compiler-blue)
+![CI](https://github.com/kenjeii/financial-anaylsis-agent-workflow/actions/workflows/ci.yml/badge.svg)
 
-This repository contains the workflow definition, source scripts, and reference docs only. No credentials, personal state, decision history, forecast history, or generated briefs are committed.
+v5.0 pushes every deterministic task — feed fetching, schema validation, numeric grounding, veto/stale checks and privacy scanning — into zero-dependency Python. LLMs only do open-web retrieval, causal reasoning and writing, under a Grounding Compiler. The whole DAG is executable via `run_pipeline.py` and guarded by GitHub Actions. No credentials, personal state, decision history, forecast history, or unsanitized briefs are committed.
 
 ---
 
@@ -61,15 +64,67 @@ flowchart LR
   D --> L2
 ```
 
+### v5.0 Code-First runtime and compiler gates
+
+```mermaid
+flowchart TB
+  R["run_pipeline.py<br/>CLI · checkpoint · self-repair x2"]
+
+  subgraph DET["Deterministic Python — zero dependencies"]
+    FA["fetch_alpaca.py<br/>bars + news"]
+    FF["fetch_feeds.py<br/>ThreadPoolExecutor<br/>FRED · Farside · Fed · CISA<br/>HN · HF · DefiLlama · Metaculus<br/>Polymarket · NBER · BIS"]
+    SC["schemas/ingest_schema.py<br/>boundary gate"]
+    DS["diff_and_state.py<br/>offline quant core"]
+    VC["verify_deliverables.py<br/>Grounding Compiler<br/>numbers · URLs · veto · STALE"]
+    BC["--validate-bc"]
+    HC["health_check.py<br/>run_health.json"]
+    EV["evals/run_eval.py<br/>replay + compiler guard"]
+    EX["export_results.py<br/>sanitizer + results/"]
+  end
+
+  subgraph LLM["Isolated LLM roles"]
+    CO["01_collector.md<br/>English open-web enrichment only"]
+    AN["02_analyst.md<br/>A + D from report"]
+    VO["03_voice.md<br/>B + C from bc_angle"]
+  end
+
+  CI[".github/workflows/ci.yml<br/>compile · eval · smoke · secret scan"]
+
+  R --> FA
+  R --> FF
+  FF --> CO
+  FA --> CO
+  CO --> SC
+  SC --> DS
+  DS --> AN
+  DS --> VO
+  AN --> VC
+  VC -- "errors x2" --> AN
+  VO --> BC
+  BC -- "errors x2" --> VO
+  VC --> HC
+  BC --> HC
+  DS --> HC
+  FF -- "feed_errors" --> HC
+  HC --> EX
+  EV --> EX
+  R --> CI
+```
+
 ### Module and directory map
 
 ```mermaid
 flowchart TB
-  S["SKILL.md<br/>v3.3.0 spec · 19 hard rules<br/>A/B/C/D formats · 5-step pipeline"]
+  S["SKILL.md<br/>v5.0 dispatcher · DAG · hard gates"]
 
-  subgraph SRC["scripts"]
-    F["fetch_alpaca.py<br/>market bars and news<br/>credentials from environment"]
-    D["diff_and_state.py<br/>offline engine · hygiene gate<br/>validator · ledger graders"]
+  subgraph SRC["scripts + runtime"]
+    RP["run_pipeline.py<br/>DAG · checkpoint · self-repair"]
+    F["fetch_alpaca.py<br/>bars + news · env credentials"]
+    FF["fetch_feeds.py<br/>concurrent primary feeds"]
+    D["diff_and_state.py<br/>offline quant core · validator"]
+    VC["verify_deliverables.py<br/>Grounding Compiler"]
+    HC["health_check.py<br/>run_health.json"]
+    EX["export_results.py<br/>sanitized results/"]
   end
 
   subgraph REF["references"]
@@ -93,19 +148,24 @@ flowchart TB
     S5["forecast_log.jsonl"]
   end
 
-  S --> F
-  S --> D
-  S --> R1
-  S --> R2
-  S --> R3
-  S --> R4
-  S --> R5
+  S --> RP
+  RP --> F
+  RP --> FF
   F --> S1
+  FF --> S2
   S1 --> S2
   S2 --> D
   D --> S3
   D --> S4
   D --> S5
+  D --> VC
+  VC --> HC
+  HC --> EX
+  S --> R1
+  S --> R2
+  S --> R3
+  S --> R4
+  S --> R5
   S --> W
   S --> H
 ```
@@ -133,6 +193,10 @@ Section 8 of Deliverable A expands only on a structural inflection or a forecast
 - **Portfolio risk diagnostics.** Diversification ratio, effective beta, and marginal risk contribution expose a correlated book even when every ticker passes its own rule. Weights and MRC never reach Deliverable B or C.
 - **Empirical ledgers.** `decision_log.jsonl` grades verdicts at T+5, T+10, and T+20 with MAE and veto attribution. `forecast_log.jsonl` stores one idempotent record per `forecast_id` with probability history and delta in percentage points, enabling Bayesian revision instead of rewriting history.
 - **Freshness gates and provisional isolation.** Stale series stay in the dashboard only. A Farside row with a blank total or column-sum mismatch is `PROVISIONAL` and cannot drive action thresholds.
+- **Code-first acquisition.** `fetch_feeds.py` concurrently fetches all fixed-format primary sources with the Python standard library; failures are recorded in `feed_errors` instead of silently poisoning reports.
+- **Grounding Compiler.** `verify_deliverables.py` checks A/D numeric claims, URLs, active veto consistency, STALE isolation and required sections; failures are returned to the Analyst for up to two repair rounds.
+- **Executable runtime.** `run_pipeline.py` runs the full DAG with checkpoint resume, `mock` / `openai_compatible` providers, `--dry-run`, `--skip-network` and optional result publishing.
+- **CI as a quality gate.** GitHub Actions compiles every Python file, replays three fixtures plus compiler-violation tests, smoke-tests the mock pipeline and scans for secrets/PII on every push and PR.
 
 ---
 
@@ -194,7 +258,49 @@ python3 scripts/diff_and_state.py \
   --invalidation "..."
 ```
 
+### One-command v5.0 runtime
+
+```bash
+# Offline end-to-end smoke test (no credentials, no network)
+python3 run_pipeline.py --mode daily --provider mock --skip-network
+
+# Live run with LLM roles (reads LLM_API_KEY / LLM_BASE_URL / LLM_MODEL from env)
+python3 run_pipeline.py --mode daily --provider openai_compatible --publish-results
+python3 run_pipeline.py --mode horizon --provider openai_compatible --publish-results
+```
+
 See [`docs/WORKFLOW.md`](docs/WORKFLOW.md) for run order, file contracts, and hard gates.
+
+---
+
+## Results & AI Audit（產出與外部 AI 檢驗區）
+
+Every run now publishes a structured, sanitized evidence chain. Paste this repo URL to any independent AI and ask it to check `results/latest/run_health.json` against the deliverables.
+
+| Artifact | Direct link | Purpose |
+| :--- | :--- | :--- |
+| AI health file | [`results/latest/run_health.json`](results/latest/run_health.json) | `HEALTHY` / `DEGRADED` / `SILENT_FAILURE_DETECTED`, explicit silent-failure codes, per-check observations, auditor hints |
+| Replay scorecard | [`results/latest/eval_scorecard.json`](results/latest/eval_scorecard.json) | Schema → engine invariants → health → B/C validator across three fixtures |
+| Manifest | [`results/latest/audit_manifest.json`](results/latest/audit_manifest.json) | Generation time, git commit, config version, checksums, sanitizer actions |
+| Deliverable A | [`results/latest/deliverable_a.md`](results/latest/deliverable_a.md) | Full macro / cross-asset / portfolio brief (privacy lines redacted) |
+| Deliverable B | [`results/latest/deliverable_b.md`](results/latest/deliverable_b.md) | Reader digest |
+| Deliverable C | [`results/latest/deliverable_c.md`](results/latest/deliverable_c.md) | X post |
+| Deliverable D | [`results/latest/deliverable_d_horizon.md`](results/latest/deliverable_d_horizon.md) | World Horizon brief, when generated |
+| Auditor guide | [`results/README.md`](results/README.md) | Read order, cross-check table, flag interpretation, reproduction commands |
+
+The health file is designed to catch failures that prose hides: a stale `SOFR − IORB` spread quoted as today's move, a `PROVISIONAL` Farside row driving BTC thresholds, empty horizon feeds, a blocked Chinese secondary source, a missing ledger entry, or a failed reader-copy validator. Flags are disclosed, never silently removed.
+
+Run locally with:
+
+```bash
+python3 evals/run_eval.py
+python3 scripts/health_check.py --date YYYY-MM-DD --out results/latest/run_health.json
+python3 scripts/export_results.py --date YYYY-MM-DD \
+  --brief-a {date}.md --brief-b {date}-digest.md \
+  --brief-c {date}-x.md --brief-d {date}-horizon.md
+```
+
+`export_results.py` aborts on any detected credential and redacts portfolio weights, MRC, cash-drag lines, emails, and local user paths before writing to `results/`.
 
 ---
 

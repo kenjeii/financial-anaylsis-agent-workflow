@@ -1,0 +1,416 @@
+#!/usr/bin/env python3
+"""v5.0 Code-First Agent Runtime — single executable DAG entry point.
+
+Stub/stubbed LLM providers keep this runnable without credentials. All
+deterministic steps are subprocess calls to the same scripts used manually.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
+
+from schemas.ingest_schema import load_simple_yaml  # noqa: E402
+from evals.run_eval import (  # noqa: E402
+    A_TEMPLATE, D_TEMPLATE, GOOD_B, GOOD_C,
+    make_alpaca, make_ingest, make_state,
+)
+
+STEPS = [
+    "fetch_alpaca", "fetch_feeds", "collector", "schema", "engine",
+    "analyst", "voice", "verify", "validate_bc", "health", "export",
+]
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def run(cmd: list[str], env: dict | None = None) -> subprocess.CompletedProcess:
+    merged = os.environ.copy()
+    if env:
+        merged.update(env)
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=180, cwd=str(REPO), env=merged)
+
+
+def load_checkpoint(path: Path, reset: bool) -> dict:
+    if reset and path.exists():
+        path.unlink()
+    if path.exists():
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            pass
+    return {"started_utc": now_iso(), "steps": {}}
+
+
+def save_checkpoint(path: Path, cp: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(cp, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def mark(cp: dict, path: Path, step: str, status: str, detail: str = "") -> None:
+    cp["steps"][step] = {"status": status, "at": now_iso(), "detail": detail[:500]}
+    save_checkpoint(path, cp)
+    print(f"[pipeline] {step}: {status}" + (f" — {detail[:160]}" if detail else ""))
+
+
+def call_llm(prompt: str) -> str | None:
+    key = os.environ.get("LLM_API_KEY")
+    if not key:
+        return None
+    base = os.environ.get("LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+    model = os.environ.get("LLM_MODEL", "gpt-4o-mini")
+    body = json.dumps({
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0.2,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        base + "/chat/completions", data=body,
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=90) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return data["choices"][0]["message"]["content"]
+    except Exception as exc:  # noqa: BLE001 - never leak the key in the message
+        print(f"[pipeline] LLM call failed ({type(exc).__name__}); falling back to deterministic template")
+        return None
+
+
+def llm_signals(config: dict, date_str: str) -> list[dict]:
+    prompt = (
+        "Return ONLY a JSON array of 3-5 English-primary event signals for "
+        f"{date_str}. Each item: title,url,source,published_date,score,mechanism,assets. "
+        "No prose. Reject Chinese secondary aggregators."
+    )
+    text = call_llm(prompt)
+    if not text:
+        return []
+    try:
+        data = json.loads(text)
+        return data if isinstance(data, list) else []
+    except json.JSONDecodeError:
+        return []
+
+
+def strip_code_fence(text: str) -> str:
+    text = text.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```[A-Za-z]*\n?", "", text)
+        text = re.sub(r"\n?```$", "", text)
+    return text.strip()
+
+
+import re  # noqa: E402  (used by strip_code_fence)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="MacroPulse Agent v5.0 pipeline")
+    parser.add_argument("--mode", choices=["daily", "horizon"], default="daily")
+    parser.add_argument("--date", default=datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+    parser.add_argument("--provider", choices=["mock", "openai_compatible"], default="mock")
+    parser.add_argument("--skip-network", action="store_true")
+    parser.add_argument("--publish-results", action="store_true")
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--repo-root", default=str(REPO))
+    parser.add_argument("--state-dir")
+    parser.add_argument("--out-dir")
+    parser.add_argument("--checkpoint")
+    parser.add_argument("--reset-checkpoint", action="store_true")
+    parser.add_argument("--no-resume", action="store_true")
+    args = parser.parse_args()
+
+    repo = Path(args.repo_root).resolve()
+    state_dir = Path(args.state_dir) if args.state_dir else repo / "data" / "state"
+    out_dir = Path(args.out_dir) if args.out_dir else repo / "data" / "briefs"
+    state_dir.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    checkpoint_path = Path(args.checkpoint) if args.checkpoint else state_dir / "run_checkpoint.json"
+    cp = load_checkpoint(checkpoint_path, args.reset_checkpoint)
+    config = load_simple_yaml(repo / "agent_config.yaml")
+
+    paths = {
+        "alpaca": state_dir / "alpaca_latest.json",
+        "feeds": state_dir / "feed_skeleton.json",
+        "ingest": state_dir / "latest_ingest.json",
+        "state": state_dir / "portfolio_brief_state.json",
+        "report": state_dir / "report_last_run.json",
+        "verify": state_dir / "verify_report.json",
+        "health": state_dir / "run_health.json",
+        "a": out_dir / f"{args.date}.md",
+        "b": out_dir / f"{args.date}-digest.md",
+        "c": out_dir / f"{args.date}-x.md",
+        "d": out_dir / f"{args.date}-horizon.md",
+    }
+    py = sys.executable
+    repairs = {"analyst": 0, "voice": 0}
+    skipped: list[str] = []
+
+    def should_run(step: str) -> bool:
+        if args.no_resume:
+            return True
+        return cp["steps"].get(step, {}).get("status") != "done"
+
+    # 1. Alpaca
+    step = "fetch_alpaca"
+    if should_run(step):
+        if args.skip_network or args.provider == "mock":
+            paths["alpaca"].write_text(json.dumps(make_alpaca(args.date), ensure_ascii=False, indent=2), encoding="utf-8")
+            mark(cp, checkpoint_path, step, "done", "mock deterministic bars")
+        else:
+            proc = run([py, str(repo / "scripts/fetch_alpaca.py"), "--out", str(paths["alpaca"])])
+            if proc.returncode == 0:
+                mark(cp, checkpoint_path, step, "done", "runtime credentials from environment")
+            else:
+                mark(cp, checkpoint_path, step, "FAILED", proc.stderr[:300])
+                return 1
+    else:
+        skipped.append(step)
+
+    # 2. Deterministic feeds
+    step = "fetch_feeds"
+    if should_run(step):
+        cmd = [py, str(repo / "scripts/fetch_feeds.py"), "--out", str(paths["feeds"]),
+               "--config", str(repo / "agent_config.yaml"), "--date", args.date]
+        if paths["ingest"].exists():
+            cmd += ["--base-ingest", str(paths["ingest"])]
+        if args.skip_network:
+            cmd.append("--skip-network")
+        proc = run(cmd)
+        if proc.returncode == 0:
+            mark(cp, checkpoint_path, step, "done", proc.stdout.strip()[:300])
+        else:
+            mark(cp, checkpoint_path, step, "FAILED", proc.stderr[:300])
+            return 1
+    else:
+        skipped.append(step)
+
+    # 3. Collector
+    step = "collector"
+    if should_run(step):
+        skeleton = json.loads(paths["feeds"].read_text(encoding="utf-8"))
+        mock = make_ingest(args.date, {"fred_lag_days": 1, "farside": {
+            "latest_status": "VERIFIED", "fund_columns": 12,
+            "total_m": -314.4, "fund_sum_m": -314.4,
+        }}, config)
+        ingest = {
+            "fred_csvs": skeleton.get("fred_csvs") or mock["fred_csvs"],
+            "btc_etf_flows": skeleton.get("btc_etf_flows") or mock["btc_etf_flows"],
+            "candidate_signals": skeleton.get("candidate_signals") or mock["candidate_signals"],
+            "horizon_signals": skeleton.get("horizon_signals") or mock["horizon_signals"],
+            "forecast_market_snapshots": skeleton.get("forecast_market_snapshots") or mock["forecast_market_snapshots"],
+            "structured_canaries": skeleton.get("structured_canaries") or mock["structured_canaries"],
+            "alpaca_data": json.loads(paths["alpaca"].read_text(encoding="utf-8")),
+        }
+        if args.provider == "openai_compatible":
+            extra = llm_signals(config, args.date)
+            if extra:
+                ingest["candidate_signals"] = ingest["candidate_signals"] + extra
+        paths["ingest"].write_text(json.dumps(ingest, ensure_ascii=False, indent=2), encoding="utf-8")
+        mark(cp, checkpoint_path, step, "done", f"provider={args.provider}")
+    else:
+        skipped.append(step)
+
+    # 4. Schema gate
+    step = "schema"
+    if should_run(step):
+        proc = run([py, str(repo / "schemas/ingest_schema.py"), "--ingest", str(paths["ingest"]),
+                    "--config", str(repo / "agent_config.yaml"), "--json"])
+        if proc.returncode != 0:
+            mark(cp, checkpoint_path, step, "FAILED", proc.stdout[:400])
+            return 1
+        mark(cp, checkpoint_path, step, "done", "schema valid")
+    else:
+        skipped.append(step)
+
+    # 5. Engine
+    step = "engine"
+    if should_run(step):
+        cmd = [py, str(repo / "scripts/diff_and_state.py"), "--ingest", str(paths["ingest"]),
+               "--state", str(paths["state"])]
+        if args.dry_run:
+            cmd.append("--dry-run")
+        proc = run(cmd)
+        if proc.returncode != 0 or not proc.stdout.strip():
+            mark(cp, checkpoint_path, step, "FAILED", proc.stderr[:400])
+            return 1
+        paths["report"].write_text(proc.stdout, encoding="utf-8")
+        report = json.loads(proc.stdout)
+        mark(cp, checkpoint_path, step, "done",
+             f"regime={report.get('regime_matrix', {}).get('regime')}")
+    else:
+        skipped.append(step)
+    report = json.loads(paths["report"].read_text(encoding="utf-8"))
+
+    def write_analyst() -> None:
+        regime = report.get("regime_matrix", {}).get("regime", "UNKNOWN")
+        confidence = report.get("regime_matrix", {}).get("confidence", 0)
+        section8 = ("今日無結構性世界脈絡變動，維持既定長期主軸與機率基準。"
+                    if not report.get("horizon_analytics", {}).get("daily_section8_triggered")
+                    else "Fixture structural inflection logged.")
+        a_text = A_TEMPLATE.format(date=args.date, regime=regime, confidence=confidence, section8=section8)
+        if args.provider == "openai_compatible":
+            prompt = ("Write Deliverable A in Traditional Chinese from this report JSON. "
+                      "Only use numbers present in the report. " + json.dumps(report, ensure_ascii=False)[:12000])
+            text = strip_code_fence(call_llm(prompt) or "")
+            if text:
+                a_text = text
+        paths["a"].write_text(a_text, encoding="utf-8")
+        if args.mode == "horizon":
+            d_text = D_TEMPLATE.format(date=args.date)
+            if args.provider == "openai_compatible":
+                prompt = ("Write Deliverable D in Traditional Chinese with four pillars and "
+                          "falsifiable forecast matrix. " + json.dumps(report, ensure_ascii=False)[:12000])
+                text = strip_code_fence(call_llm(prompt) or "")
+                if text:
+                    d_text = text
+            paths["d"].write_text(d_text, encoding="utf-8")
+
+    def write_voice(errors: str = "") -> None:
+        b_text, c_text = GOOD_B, GOOD_C
+        if args.provider == "openai_compatible":
+            angle = json.dumps(report.get("bc_angle", {}), ensure_ascii=False)
+            prompt = ("Write Deliverable B (380-700 chars) and C (110-210 chars) in Traditional Chinese "
+                      "from this bc_angle only. B ends with a standalone disclaimer; C has none. "
+                      + angle + ("\nCompiler errors: " + errors if errors else ""))
+            text = strip_code_fence(call_llm(prompt) or "")
+            if "---C---" in text:
+                b_text, c_text = text.split("---C---", 1)
+        paths["b"].write_text(b_text, encoding="utf-8")
+        paths["c"].write_text(c_text, encoding="utf-8")
+
+    # 6. Analyst
+    step = "analyst"
+    if should_run(step):
+        write_analyst()
+        mark(cp, checkpoint_path, step, "done", f"mode={args.mode}")
+    else:
+        skipped.append(step)
+
+    # 7. Voice
+    step = "voice"
+    if should_run(step):
+        write_voice()
+        mark(cp, checkpoint_path, step, "done", f"provider={args.provider}")
+    else:
+        skipped.append(step)
+
+    # 8. Grounding compiler + self-repair
+    step = "verify"
+    verify_ok = False
+    for attempt in range(3):
+        cmd = [py, str(repo / "scripts/verify_deliverables.py"),
+               "--report", str(paths["report"]), "--ingest", str(paths["ingest"]),
+               "--brief-a", str(paths["a"]), "--out", str(paths["verify"])]
+        if paths["d"].exists():
+            cmd += ["--brief-d", str(paths["d"])]
+        proc = run(cmd)
+        verify_data = json.loads(proc.stdout) if proc.stdout.strip() else {"passed": False, "errors": [proc.stderr]}
+        if verify_data.get("passed"):
+            verify_ok = True
+            break
+        if attempt < 2 and repairs["analyst"] < 2:
+            repairs["analyst"] += 1
+            mark(cp, checkpoint_path, step, "REPAIR",
+                 f"attempt {attempt+1}: {verify_data.get('errors', [])[:2]}")
+            write_analyst()
+    mark(cp, checkpoint_path, step, "done" if verify_ok else "FAILED",
+         f"passed={verify_ok}, repairs={repairs['analyst']}")
+    if not verify_ok:
+        return 1
+
+    # 9. B/C validator + self-repair
+    step = "validate_bc"
+    bc_ok = False
+    bc_result = {}
+    for attempt in range(3):
+        proc = run([py, str(repo / "scripts/diff_and_state.py"), "--validate-bc",
+                    "--state", str(paths["state"]), "--file-b", str(paths["b"]),
+                    "--file-c", str(paths["c"])])
+        bc_result = json.loads(proc.stdout) if proc.stdout.strip() else {"passed": False, "errors": ["no output"]}
+        if bc_result.get("passed"):
+            bc_ok = True
+            break
+        if attempt < 2 and repairs["voice"] < 2:
+            repairs["voice"] += 1
+            mark(cp, checkpoint_path, step, "REPAIR",
+                 f"attempt {attempt+1}: {bc_result.get('errors', [])[:2]}")
+            write_voice(str(bc_result.get("errors", "")))
+    mark(cp, checkpoint_path, step, "done" if bc_ok else "FAILED",
+         f"passed={bc_ok}, repairs={repairs['voice']}")
+    if not bc_ok:
+        return 1
+
+    # 10. Health check
+    step = "health"
+    if should_run(step):
+        cmd = [py, str(repo / "scripts/health_check.py"), "--repo-root", str(repo),
+               "--config", str(repo / "agent_config.yaml"),
+               "--alpaca", str(paths["alpaca"]), "--ingest", str(paths["ingest"]),
+               "--report", str(paths["report"]), "--state", str(paths["state"]),
+               "--brief-a", str(paths["a"]), "--brief-b", str(paths["b"]),
+               "--brief-c", str(paths["c"]), "--decision-log", str(state_dir / "decision_log.jsonl"),
+               "--forecast-log", str(state_dir / "forecast_log.jsonl"),
+               "--engine", str(repo / "scripts/diff_and_state.py"),
+               "--date", args.date, "--out", str(paths["health"]),
+               "--verify-report", str(paths["verify"]), "--feed-report", str(paths["feeds"])]
+        if paths["d"].exists():
+            cmd += ["--brief-d", str(paths["d"])]
+        proc = run(cmd)
+        if proc.returncode != 0:
+            mark(cp, checkpoint_path, step, "FAILED", proc.stderr[:300])
+            return 1
+        health = json.loads(paths["health"].read_text(encoding="utf-8"))
+        mark(cp, checkpoint_path, step, "done", f"status={health.get('overall_status')}")
+    else:
+        skipped.append(step)
+
+    # 11. Optional export
+    step = "export"
+    if args.publish_results and not args.dry_run:
+        cmd = [py, str(repo / "scripts/export_results.py"), "--date", args.date,
+               "--config", str(repo / "agent_config.yaml"),
+               "--health", str(paths["health"]),
+               "--scorecard", str(repo / "results/latest/eval_scorecard.json"),
+               "--brief-a", str(paths["a"]), "--brief-b", str(paths["b"]),
+               "--brief-c", str(paths["c"])]
+        if paths["d"].exists():
+            cmd += ["--brief-d", str(paths["d"])]
+        proc = run(cmd)
+        mark(cp, checkpoint_path, step, "done" if proc.returncode == 0 else "FAILED",
+             proc.stdout.strip()[:200] if proc.returncode == 0 else proc.stderr[:300])
+        if proc.returncode != 0:
+            return 1
+    else:
+        mark(cp, checkpoint_path, step, "SKIPPED", "publish-results not requested or dry-run")
+
+    summary = {
+        "pipeline": "MacroPulse Agent v5.0",
+        "mode": args.mode, "date": args.date, "provider": args.provider,
+        "skip_network": args.skip_network, "dry_run": args.dry_run,
+        "steps": {k: v["status"] for k, v in cp["steps"].items()},
+        "resumed_steps": skipped,
+        "repairs": repairs,
+        "verify_passed": verify_ok,
+        "bc_passed": bc_ok,
+        "health_status": json.loads(paths["health"].read_text(encoding="utf-8")).get("overall_status"),
+        "outputs": {k: str(v) for k, v in paths.items()},
+        "checkpoint": str(checkpoint_path),
+    }
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

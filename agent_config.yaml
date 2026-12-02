@@ -1,0 +1,90 @@
+# MacroPulse Agent v4.1 — customization layer.
+# Zero-dependency minimal YAML: maps, lists, scalars, quotes and inline comments.
+profile:
+  language: zh-TW
+  tone_intensity: HIGH
+  disclaimer: "以上純屬個人看盤碎念，不構成投資建議。"
+  agent_version: "4.1.0"
+
+sources:
+  primary_share_min_pct: 70
+  allowed_domain_overrides:
+    - aboutamazon.com
+  blocked_domain_overrides:
+    - eastmoney.com
+    - wallstreetcn.com
+    - cls.cn
+    - jin10.com
+    - 36kr.com
+    - huxiu.com
+    - ithome.com
+  world_horizon_pillars:
+    - GEOPOLITICS_ORDER
+    - TECH_SUBSTRATE
+    - ECONOMY_PRODUCTIVITY
+    - SOCIETY_DEMOGRAPHICS
+  endpoints:
+    metaculus: "https://www.metaculus.com/api2/questions/?status=open&order_by=-activity&limit=20"
+    polymarket: "https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=20&order=volume24hr&ascending=false"
+    nber: "https://www.nber.org/rss/new.xml"
+    bis: "https://www.bis.org/doclist/rss_all_categories.rss"
+  alpaca_expected_symbols:
+    - SGOV
+    - GLD
+    - QQQ
+    - NVDA
+    - CIBR
+    - SOFI
+    - UUP
+    - HYG
+    - IEF
+    - SMH
+    - IGV
+    - CPER
+    - XLU
+    - GRID
+    - TLT
+    - KRE
+    - FXY
+    - RSP
+    - SPY
+    - IWM
+    - LQD
+    - IBIT
+    - TSM
+    - BTC/USD
+
+pipeline:
+  world_horizon: true
+  section8_shift_pp: 10.0
+  require_humanizer_pass: true
+  freshness_max_age_days:
+    daily: 7
+    weekly: 15
+    monthly: 45
+    spread_lag_days: 5
+    net_liquidity_age_days: 10
+  farside_fund_count: 12
+  farside_sum_tolerance_m: 0.5
+
+privacy:
+  forbidden_fields:
+    - APCA_API_KEY_ID
+    - APCA_API_SECRET_KEY
+    - api_key
+    - api_secret
+    - access_token
+    - refresh_token
+    - authorization
+    - portfolio_weights
+    - marginal_risk_contribution
+    - 你的持倉
+    - 你的持仓
+  mask_terms:
+    - APCA_API_KEY_ID
+    - APCA_API_SECRET_KEY
+  block_patterns:
+    - windows_user_path
+    - unix_user_path
+    - email_address
+    - generic_token

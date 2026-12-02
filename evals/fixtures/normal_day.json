@@ -1,0 +1,36 @@
+{
+  "name": "normal_day",
+  "description": "Healthy primary-source day with verified Farside row and no Section 8 trigger.",
+  "date": "2026-12-02",
+  "mutations": {
+    "fred_lag_days": 1,
+    "farside": {
+      "latest_status": "VERIFIED",
+      "fund_columns": 12,
+      "total_m": -314.4,
+      "fund_sum_m": -314.4
+    },
+    "add_blocked_signal": false,
+    "horizon_shift": null,
+    "skip_decision_log": false,
+    "bad_bc": false
+  },
+  "expect": {
+    "schema_valid": true,
+    "engine_ok": true,
+    "hygiene_passed": true,
+    "section8_triggered": false,
+    "bc_validator": true,
+    "flags_required": [],
+    "flags_forbidden": [
+      "ALPACA_DEGRADED_OR_MISSING",
+      "FRED_EMPTY_OR_STALE_SPIKE",
+      "SPREAD_DATE_MISMATCH_LAG",
+      "FARSIDE_PROVISIONAL_OR_INCOMPLETE",
+      "HORIZON_FEED_SILENT_EMPTY",
+      "SOURCE_HYGIENE_BREACH",
+      "BC_VALIDATION_FAILED_OR_MISSING",
+      "LEDGER_NOT_UPDATED"
+    ]
+  }
+}

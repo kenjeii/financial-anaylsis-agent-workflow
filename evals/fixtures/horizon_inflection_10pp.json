@@ -1,0 +1,37 @@
+{
+  "name": "horizon_inflection_10pp",
+  "description": "A +15pp calibrated forecast jump plus a 9-point primary horizon signal triggers Section 8 and requires a forecast ledger entry.",
+  "date": "2026-12-02",
+  "mutations": {
+    "fred_lag_days": 1,
+    "farside": {
+      "latest_status": "VERIFIED",
+      "fund_columns": 12,
+      "total_m": -314.4,
+      "fund_sum_m": -314.4
+    },
+    "add_blocked_signal": false,
+    "horizon_shift": {
+      "snapshot_id": "polymarket-test",
+      "prior_prob_pct": 50.0,
+      "current_prob_pct": 65.0,
+      "signal_score": 9
+    },
+    "skip_decision_log": false,
+    "bad_bc": false
+  },
+  "expect": {
+    "schema_valid": true,
+    "engine_ok": true,
+    "hygiene_passed": true,
+    "section8_triggered": true,
+    "bc_validator": true,
+    "flags_required": [],
+    "flags_forbidden": [
+      "HORIZON_FEED_SILENT_EMPTY",
+      "SOURCE_HYGIENE_BREACH",
+      "BC_VALIDATION_FAILED_OR_MISSING",
+      "LEDGER_NOT_UPDATED"
+    ]
+  }
+}

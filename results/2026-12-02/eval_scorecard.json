@@ -1,0 +1,161 @@
+{
+  "generated_utc": "2026-12-02T13:20:40.516921+00:00",
+  "framework": "MacroPulse Agent v5.0 replay eval + compiler guard",
+  "summary": {
+    "total": 3,
+    "passed": 3,
+    "failed": 0
+  },
+  "pass": true,
+  "fixtures": [
+    {
+      "fixture": "horizon_inflection_10pp",
+      "pass": true,
+      "checks": {
+        "schema_valid": true,
+        "engine_ok": true,
+        "hygiene_passed": true,
+        "section8_triggered": true,
+        "health_ran": true,
+        "health_flags_required": true,
+        "health_flags_forbidden": true,
+        "bc_validator": true
+      },
+      "observed": {
+        "schema": {
+          "valid": true,
+          "errors": []
+        },
+        "engine": {
+          "regime": "NEUTRAL_TRANSITION",
+          "vetoes": [
+            "VETO_DGS10_CEILING",
+            "VETO_CURVE_FLOOR",
+            "VETO_REPO_STRESS"
+          ],
+          "primary_share_pct": 100.0,
+          "section8": true,
+          "prob_shift_count": 1
+        },
+        "health": {
+          "overall_status": "HEALTHY",
+          "flags": []
+        },
+        "bc": {
+          "passed": true,
+          "errors": []
+        }
+      }
+    },
+    {
+      "fixture": "normal_day",
+      "pass": true,
+      "checks": {
+        "schema_valid": true,
+        "engine_ok": true,
+        "hygiene_passed": true,
+        "section8_triggered": true,
+        "health_ran": true,
+        "health_flags_required": true,
+        "health_flags_forbidden": true,
+        "bc_validator": true
+      },
+      "observed": {
+        "schema": {
+          "valid": true,
+          "errors": []
+        },
+        "engine": {
+          "regime": "NEUTRAL_TRANSITION",
+          "vetoes": [
+            "VETO_DGS10_CEILING",
+            "VETO_CURVE_FLOOR",
+            "VETO_REPO_STRESS"
+          ],
+          "primary_share_pct": 100.0,
+          "section8": false,
+          "prob_shift_count": 0
+        },
+        "health": {
+          "overall_status": "HEALTHY",
+          "flags": []
+        },
+        "bc": {
+          "passed": true,
+          "errors": []
+        }
+      }
+    },
+    {
+      "fixture": "stale_and_provisional",
+      "pass": true,
+      "checks": {
+        "schema_valid": true,
+        "engine_ok": true,
+        "hygiene_passed": true,
+        "section8_triggered": true,
+        "health_ran": true,
+        "health_flags_required": true,
+        "health_flags_forbidden": true,
+        "bc_validator": true
+      },
+      "observed": {
+        "schema": {
+          "valid": false,
+          "errors": [
+            "candidate_signals[2] uses blocked secondary domain caifuhao.eastmoney.com"
+          ]
+        },
+        "engine": {
+          "regime": "NEUTRAL_TRANSITION",
+          "vetoes": [
+            "VETO_BTC_PROVISIONAL",
+            "VETO_DGS10_CEILING",
+            "VETO_CURVE_FLOOR"
+          ],
+          "primary_share_pct": 100.0,
+          "section8": false,
+          "prob_shift_count": 0
+        },
+        "health": {
+          "overall_status": "SILENT_FAILURE_DETECTED",
+          "flags": [
+            "FRED_EMPTY_OR_STALE_SPIKE",
+            "SPREAD_DATE_MISMATCH_LAG",
+            "FARSIDE_PROVISIONAL_OR_INCOMPLETE",
+            "SOURCE_HYGIENE_BREACH",
+            "BC_VALIDATION_FAILED_OR_MISSING",
+            "LEDGER_NOT_UPDATED"
+          ]
+        },
+        "bc": {
+          "passed": false,
+          "errors": [
+            "B character count 3 outside 380-700",
+            "C character count 3 outside recommended 110-210",
+            "B missing first-person skin-in-the-game anchor",
+            "C missing first-person skin-in-the-game anchor",
+            "B must end with a non-advice disclaimer containing 不構成投資建議。"
+          ]
+        }
+      }
+    }
+  ],
+  "compiler_guard": {
+    "pass": true,
+    "checks": {
+      "good_deliverable_passes": true,
+      "veto_violation_rejected": true,
+      "blocked_url_rejected": true
+    },
+    "observed": {
+      "good_errors": [],
+      "veto_errors": [
+        "A: aggressive wording '立即加倉' appears while vetoes are active (VETO_DGS10_CEILING,VETO_CURVE_FLOOR,VETO_REPO_STRESS) without a nearby negation"
+      ],
+      "url_errors": [
+        "A: blocked secondary domain in deliverable: https://caifuhao.eastmoney.com/news/123"
+      ]
+    }
+  }
+}

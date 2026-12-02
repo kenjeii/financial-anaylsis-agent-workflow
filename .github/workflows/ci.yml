@@ -1,0 +1,42 @@
+name: v5.0 Code-First Quality Gates
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  quality-gates:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 1. Compile all Python sources
+        run: find . -name "*.py" -not -path "./.git/*" -print0 | xargs -0 python -m py_compile
+
+      - name: 2. Replay evaluation suite
+        run: python evals/run_eval.py
+
+      - name: 3. Grounding compiler regression guard
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path("results/latest/eval_scorecard.json")
+          data = json.loads(p.read_text(encoding="utf-8"))
+          guard = data.get("compiler_guard") or {}
+          assert guard.get("pass") is True, f"compiler guard failed: {guard}"
+          assert data.get("pass") is True, "replay scorecard failed"
+          print(json.dumps({"compiler_guard": guard.get("checks"), "scorecard_pass": True}, indent=2))
+          PY
+
+      - name: 4. Mock end-to-end pipeline smoke test
+        run: python run_pipeline.py --mode daily --provider mock --skip-network --reset-checkpoint
+
+      - name: 5. Secret and PII scan
+        run: python scripts/secret_scan.py --root .

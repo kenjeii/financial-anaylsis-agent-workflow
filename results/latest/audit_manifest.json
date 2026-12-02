@@ -1,0 +1,42 @@
+{
+  "generated_utc": "2026-12-02T13:22:45.774995+00:00",
+  "date": "2026-12-02",
+  "git_commit": "63228dbd174a03af51599df493c3734dc966a69c",
+  "config_version": "5.0.0",
+  "source_paths": {
+    "brief_a": "results/latest/deliverable_a.md",
+    "brief_b": "results/latest/deliverable_b.md",
+    "brief_c": "results/latest/deliverable_c.md",
+    "brief_d": "results/latest/deliverable_d_horizon.md",
+    "health": "results/latest/run_health.json",
+    "scorecard": "results/latest/eval_scorecard.json"
+  },
+  "files": {
+    "deliverable_a.md": {
+      "sha256": "2636a25a41d8c0f7edd27159645635ba76e725e9edc53e89e85958d5226a7330",
+      "bytes": 15290
+    },
+    "deliverable_b.md": {
+      "sha256": "768490b094838b3befcdaf0424ac661285a6c4e11780a311089fa4bd2c13378b",
+      "bytes": 1094
+    },
+    "deliverable_c.md": {
+      "sha256": "eb30611889a62ac084c9af2a0dc4893b05163bdf2c9f3174a4763b82095f7eaf",
+      "bytes": 358
+    },
+    "deliverable_d_horizon.md": {
+      "sha256": "69716e0d5448f6a42384eea88da2ab6e15a48b6e0596f2247f438dd118eac981",
+      "bytes": 8630
+    },
+    "eval_scorecard.json": {
+      "sha256": "18542478ba0ed137b31b40f91ff268e800fc73834f3cfdee9ac2cb562a4c8102",
+      "bytes": 4309
+    },
+    "run_health.json": {
+      "sha256": "7199aec6751be3fc1f4a8dd383eedbc4c2deb6eec2216d10ef9346b9abf8a8c4",
+      "bytes": 4527
+    }
+  },
+  "sanitizer_actions": [],
+  "secret_scan": "PASS"
+}
