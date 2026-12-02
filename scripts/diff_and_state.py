@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-portfolio-macro-intel v3.2.0 — Offline Quantitative Diff, Alpaca Cross-Asset Engine,
+portfolio-macro-intel v3.3.0 — Offline Quantitative Diff, Alpaca Cross-Asset Engine,
 Continuous Regime Matrix, Veto & Trigger Engine, Portfolio Risk Diagnostics,
 Empirical Decision-Log Calibration, and B/C Validator.
 Zero external dependencies; zero network calls.
@@ -39,6 +39,10 @@ v3.0.0 upgrades over v2.2.0:
     beta, marginal risk contribution and cash-drag hurdle; continuous regime axis scores;
     48h binary event window; fixed T+5/10/20 grading with MAE, veto attribution and
     idempotent same-day decision upsert.
+13. v3.3.0 primary-source hygiene & world horizon: enforces 3-tier domain gating
+    (blocks Chinese secondary aggregators, caps unverified domains at score 8),
+    adds 30D-deduped horizon_signals, Metaculus/Polymarket probability delta tracking
+    (>=10pp Section 8 trigger), and Bayesian forecast_log.jsonl (--log-forecast).
 """
 
 from __future__ import annotations
@@ -51,6 +55,7 @@ import json
 import math
 import re
 import statistics
+from urllib.parse import urlparse
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -100,6 +105,54 @@ REAL_SHARE_NOISE_FLOOR_BPS = 5.0
 FARSIDE_SUM_TOLERANCE_M = 0.5
 DEDUP_TTL_DAYS = 14
 MIN_MATERIALITY_SCORE = 7
+HORIZON_DEDUP_TTL_DAYS = 30
+FORECAST_SHIFT_ALERT_PP = 10.0
+MIN_PRIMARY_SHARE_PCT = 70.0
+
+VALID_HORIZON_PILLARS = {
+    "GEOPOLITICS_ORDER",
+    "TECH_SUBSTRATE",
+    "ECONOMY_PRODUCTIVITY",
+    "SOCIETY_DEMOGRAPHICS",
+}
+
+TIER_1_PRIMARY_DOMAINS = {
+    "federalreserve.gov", "treasury.gov", "sec.gov", "bis.doc.gov", "cisa.gov",
+    "bls.gov", "bea.gov", "eia.gov", "ustr.gov", "ferc.gov", "nist.gov",
+    "ecb.europa.eu", "ec.europa.eu", "boj.or.jp", "bis.org", "imf.org",
+    "worldbank.org", "oecd.org", "iea.org", "wto.org", "un.org",
+    "customs.go.kr", "hkma.gov.hk", "pbc.gov.cn", "stats.gov.cn",
+    "mofcom.gov.cn", "moea.gov.tw", "twse.com.tw",
+    "investor.tsmc.com", "tsmc.com", "nvidianews.nvidia.com", "nvidia.com",
+    "openai.com", "anthropic.com", "deepmind.google", "blog.google",
+    "ai.meta.com", "github.com", "arxiv.org", "huggingface.co", "nber.org",
+    "epoch.ai", "fred.stlouisfed.org", "farside.co.uk", "defillama.com",
+    "llama.fi", "metaculus.com", "polymarket.com", "kalshi.com",
+    "pjm.com", "ercot.com", "cve.now", "stanford.edu", "mit.edu",
+}
+
+TIER_2_WIRE_DOMAINS = {
+    "reuters.com", "bloomberg.com", "ft.com", "wsj.com", "economist.com",
+    "apnews.com", "nikkei.com", "theinformation.com", "semianalysis.com",
+    "csis.org", "chathamhouse.org", "bruegel.org", "piie.com", "sipri.org",
+    "rand.org", "brookings.edu", "carnegieendowment.org", "ourworldindata.org",
+    "cfr.org", "iiss.org", "pewresearch.org", "news.ycombinator.com",
+}
+
+BLOCKED_SECONDARY_DOMAINS = {
+    "wallstreetcn.com", "cls.cn", "cnyes.com", "eastmoney.com", "jin10.com",
+    "36kr.com", "huxiu.com", "ithome.com", "blocktempo.com", "abmedia.io",
+    "blockcast.it", "foresightnews.pro", "panewslab.com", "odaily.news",
+    "chaincatcher.com", "moneydj.com", "udn.com", "ltn.com.tw",
+    "chinatimes.com", "ctee.com.tw", "bnext.com.tw", "technews.tw",
+    "hk01.com", "sina.com.cn", "163.com", "sohu.com", "qq.com", "zhihu.com",
+    "xueqiu.com", "futunn.com", "cn.investing.com", "tw.stock.yahoo.com",
+    "hk.finance.yahoo.com", "stcn.com", "yicai.com", "caixin.com",
+    "jiemian.com", "thepaper.cn", "guancha.cn", "10jqka.com.cn", "hexun.com",
+    "cnstock.com", "nownews.com", "ettoday.net", "storm.mg",
+    "businessweekly.com.tw", "cw.com.tw", "wealth.com.tw", "jinse.cn",
+    "marsbit.co", "theblockbeats.info",
+}
 
 # v3.0.4 freshness gates for regime inputs (calendar days)
 WEEKLY_SERIES_MAX_AGE_DAYS = 10
@@ -2113,6 +2166,341 @@ def evaluate_event_calendar(
     }
 
 
+def _domain_matches(host: str, domain_set: set[str]) -> bool:
+    return any(host == d or host.endswith("." + d) for d in domain_set)
+
+
+def _has_cjk(text: str) -> bool:
+    return bool(re.search(r"[\u4e00-\u9fff]", text or ""))
+
+
+def classify_source_tier(url: str, source_name: str = "") -> dict[str, Any]:
+    """v3.3.0 Primary-Source Hygiene Gate.
+
+    - TIER_1_PRIMARY: official agencies, central banks, company IR, arXiv/NBER/Epoch/Metaculus.
+    - TIER_2_WIRE_RESEARCH: Reuters/Bloomberg/FT/WSJ/Economist/CSIS/Bruegel/PIIE.
+    - TIER_3_SECONDARY_BLOCKED: Chinese financial/tech/crypto aggregators & rewrites -> REJECT.
+    - UNKNOWN_UNVERIFIED: unknown blogs/wires -> CAP_SCORE_8 with needs_primary_verify=True.
+    """
+    raw_url = (url or "").strip()
+    parsed = urlparse(raw_url if "://" in raw_url else f"https://{raw_url}") if raw_url else None
+    host = (parsed.hostname or "").lower() if parsed else ""
+    if host.startswith("www."):
+        host = host[4:]
+
+    if host and _domain_matches(host, BLOCKED_SECONDARY_DOMAINS):
+        return {
+            "tier": "TIER_3_SECONDARY_BLOCKED",
+            "domain": host,
+            "action": "REJECT",
+            "reason": f"blocked secondary/aggregator domain ({host}); trace back to primary English/official URL",
+        }
+    if host and _domain_matches(host, TIER_1_PRIMARY_DOMAINS):
+        return {"tier": "TIER_1_PRIMARY", "domain": host, "action": "ALLOW", "reason": "primary allowlist"}
+    if host and (host.endswith(".gov") or ".gov." in host or host.endswith(".edu")):
+        return {"tier": "TIER_1_PRIMARY", "domain": host, "action": "ALLOW", "reason": "official/academic TLD"}
+    if host and _domain_matches(host, TIER_2_WIRE_DOMAINS):
+        return {"tier": "TIER_2_WIRE_RESEARCH", "domain": host, "action": "ALLOW", "reason": "tier-2 wire/think-tank"}
+
+    # Heuristic: localized Chinese portal subdomain on non-allowlisted host
+    if host and any(host.startswith(prefix) for prefix in ("cn.", "tw.", "hk.", "zh.")):
+        return {
+            "tier": "TIER_3_SECONDARY_BLOCKED",
+            "domain": host,
+            "action": "REJECT",
+            "reason": f"localized CJK portal subdomain ({host}); find primary original source",
+        }
+    if not host and _has_cjk(source_name):
+        return {
+            "tier": "TIER_3_SECONDARY_BLOCKED",
+            "domain": "",
+            "action": "REJECT",
+            "reason": f"Chinese-labeled source without primary URL ({source_name})",
+        }
+
+    return {
+        "tier": "UNKNOWN_UNVERIFIED",
+        "domain": host,
+        "action": "CAP_SCORE_8",
+        "reason": "unverified domain; capped at STRUCTURAL_7_8 until verified against primary source",
+    }
+
+
+def horizon_score_band(score: float) -> str:
+    if score >= 9:
+        return "STRUCTURAL_INFLECTION"
+    if score >= 7:
+        return "TRAJECTORY_SIGNAL"
+    return "COMMENTARY_NOISE"
+
+
+def filter_signals_with_hygiene(
+    raw_signals: list[dict[str, Any]],
+    prior_seen: dict[str, str],
+    now: datetime,
+    ttl_days: int,
+    band_fn: Any,
+) -> tuple[list[dict[str, Any]], dict[str, str], dict[str, Any]]:
+    cutoff = now - timedelta(days=ttl_days)
+    seen: dict[str, str] = {}
+    for fp, ts in (prior_seen or {}).items():
+        try:
+            if datetime.fromisoformat(ts) >= cutoff:
+                seen[fp] = ts
+        except ValueError:
+            continue
+
+    kept: list[dict[str, Any]] = []
+    suppressed_duplicates = 0
+    dropped_low_score = 0
+    blocked_secondary = 0
+    unverified_capped = 0
+    tier1_count = 0
+    tier2_count = 0
+    rejected_items: list[dict[str, Any]] = []
+
+    for sig in raw_signals or []:
+        raw_score = float(sig.get("score", 0))
+        if raw_score < MIN_MATERIALITY_SCORE:
+            dropped_low_score += 1
+            continue
+
+        hygiene = classify_source_tier(str(sig.get("url", "")), str(sig.get("source", "")))
+        if hygiene["action"] == "REJECT":
+            blocked_secondary += 1
+            rejected_items.append({
+                "title": sig.get("title", ""),
+                "source": sig.get("source", ""),
+                "url": sig.get("url", ""),
+                "domain": hygiene["domain"],
+                "reason": hygiene["reason"],
+            })
+            continue
+
+        fp = item_fingerprint(sig)
+        if fp in seen:
+            suppressed_duplicates += 1
+            continue
+        seen[fp] = now.isoformat()
+
+        enriched = dict(sig)
+        enriched["source_tier"] = hygiene["tier"]
+        enriched["source_domain"] = hygiene["domain"]
+        eff_score = raw_score
+        if hygiene["action"] == "CAP_SCORE_8" and eff_score > 8.0:
+            eff_score = 8.0
+            enriched["score"] = 8.0
+            enriched["original_score"] = raw_score
+            enriched["needs_primary_verify"] = True
+            unverified_capped += 1
+        elif hygiene["action"] == "CAP_SCORE_8":
+            enriched["needs_primary_verify"] = True
+            unverified_capped += 1
+        else:
+            enriched["needs_primary_verify"] = False
+
+        if hygiene["tier"] == "TIER_1_PRIMARY":
+            tier1_count += 1
+        elif hygiene["tier"] == "TIER_2_WIRE_RESEARCH":
+            tier2_count += 1
+
+        enriched["score_band"] = band_fn(eff_score)
+        kept.append(enriched)
+
+    kept.sort(key=lambda x: float(x.get("score", 0)), reverse=True)
+    primary_share = round(((tier1_count + tier2_count) / len(kept)) * 100.0, 1) if kept else 100.0
+    hygiene_report = {
+        "kept": len(kept),
+        "tier1_count": tier1_count,
+        "tier2_count": tier2_count,
+        "unverified_capped_count": unverified_capped,
+        "blocked_secondary_count": blocked_secondary,
+        "duplicates_suppressed": suppressed_duplicates,
+        "low_signal_dropped": dropped_low_score,
+        "primary_share_pct": primary_share,
+        "hygiene_passed": (blocked_secondary == 0 and primary_share >= MIN_PRIMARY_SHARE_PCT),
+        "rejected_items": rejected_items,
+    }
+    return kept, seen, hygiene_report
+
+
+def load_active_forecasts(log_path: Path) -> list[dict[str, Any]]:
+    if not log_path.exists():
+        return []
+    out: list[dict[str, Any]] = []
+    for line in log_path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            item = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if item.get("status", "OPEN") == "OPEN":
+            out.append(item)
+    return out
+
+
+def upsert_forecast_log(
+    log_path: Path,
+    date_str: str,
+    forecast_id: str,
+    pillar: str,
+    horizon: str,
+    claim: str,
+    prob_pct: float,
+    base_rate_source: str,
+    signposts: str,
+    invalidation: str,
+    status: str = "OPEN",
+) -> dict[str, Any]:
+    """Idempotent Bayesian upsert by forecast_id in forecast_log.jsonl."""
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    existing: list[dict[str, Any]] = []
+    if log_path.exists():
+        for line in log_path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                existing.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+
+    norm_pillar = pillar.upper() if pillar else "GEOPOLITICS_ORDER"
+    if norm_pillar not in VALID_HORIZON_PILLARS:
+        norm_pillar = "GEOPOLITICS_ORDER"
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    prob_val = round(_clip(float(prob_pct), 0.0, 100.0), 1)
+    updated_entry: dict[str, Any] | None = None
+
+    for idx, item in enumerate(existing):
+        if item.get("forecast_id") == forecast_id:
+            prev_prob = item.get("prob_pct")
+            history = list(item.get("history") or [])
+            if not history or history[-1].get("date") != date_str:
+                history.append({"date": date_str, "prob_pct": prob_val})
+            else:
+                history[-1] = {"date": date_str, "prob_pct": prob_val}
+            delta_pp = round(prob_val - float(prev_prob), 1) if prev_prob is not None else 0.0
+            updated_entry = {
+                "forecast_id": forecast_id,
+                "created_date": item.get("created_date", date_str),
+                "updated_date": date_str,
+                "updated_utc": now_iso,
+                "pillar": norm_pillar,
+                "horizon": horizon or item.get("horizon", "1-3Y"),
+                "claim": claim or item.get("claim", ""),
+                "prob_pct": prob_val,
+                "prior_prob_pct": prev_prob,
+                "delta_pp": delta_pp,
+                "base_rate_source": base_rate_source or item.get("base_rate_source", ""),
+                "signposts": signposts or item.get("signposts", ""),
+                "invalidation": invalidation or item.get("invalidation", ""),
+                "status": status or item.get("status", "OPEN"),
+                "history": history[-20:],
+            }
+            existing[idx] = updated_entry
+            break
+
+    if updated_entry is None:
+        updated_entry = {
+            "forecast_id": forecast_id,
+            "created_date": date_str,
+            "updated_date": date_str,
+            "updated_utc": now_iso,
+            "pillar": norm_pillar,
+            "horizon": horizon or "1-3Y",
+            "claim": claim,
+            "prob_pct": prob_val,
+            "prior_prob_pct": None,
+            "delta_pp": 0.0,
+            "base_rate_source": base_rate_source,
+            "signposts": signposts,
+            "invalidation": invalidation,
+            "status": status or "OPEN",
+            "history": [{"date": date_str, "prob_pct": prob_val}],
+        }
+        existing.append(updated_entry)
+
+    existing.sort(key=lambda x: x.get("forecast_id", ""))
+    log_path.write_text(
+        "\n".join(json.dumps(x, ensure_ascii=False) for x in existing) + "\n",
+        encoding="utf-8",
+    )
+    return updated_entry
+
+
+def evaluate_horizon_analytics(
+    ingest: dict[str, Any],
+    state: dict[str, Any],
+    now: datetime,
+    forecast_log_path: Path,
+) -> tuple[dict[str, Any], dict[str, str], dict[str, Any]]:
+    """v3.3.0 World Horizon engine: 30D dedup, source hygiene, probability delta alerts."""
+    horizon_signals, seen_horizon, horizon_hygiene = filter_signals_with_hygiene(
+        ingest.get("horizon_signals", []),
+        state.get("seen_horizon_signals", {}),
+        now,
+        HORIZON_DEDUP_TTL_DAYS,
+        horizon_score_band,
+    )
+
+    prior_tracked = dict(state.get("tracked_forecasts") or {})
+    updated_tracked = dict(prior_tracked)
+    prob_shifts: list[dict[str, Any]] = []
+    significant_shifts: list[dict[str, Any]] = []
+
+    for snap in ingest.get("forecast_market_snapshots", []) or []:
+        qid = str(snap.get("id") or "").strip()
+        if not qid:
+            continue
+        try:
+            curr_p = round(_clip(float(snap.get("prob_pct")), 0.0, 100.0), 1)
+        except (TypeError, ValueError):
+            continue
+        prev = prior_tracked.get(qid)
+        prev_p = float(prev["prob_pct"]) if prev and prev.get("prob_pct") is not None else None
+        delta_pp = round(curr_p - prev_p, 1) if prev_p is not None else None
+        entry = {
+            "id": qid,
+            "title": snap.get("title", ""),
+            "source": snap.get("source", ""),
+            "url": snap.get("url", ""),
+            "pillar": str(snap.get("pillar", "GEOPOLITICS_ORDER")).upper(),
+            "horizon": snap.get("horizon", "6-12M"),
+            "prob_pct": curr_p,
+            "prior_prob_pct": prev_p,
+            "delta_pp": delta_pp,
+            "as_of": snap.get("as_of") or now.strftime("%Y-%m-%d"),
+            "significant_shift": (delta_pp is not None and abs(delta_pp) >= FORECAST_SHIFT_ALERT_PP),
+        }
+        prob_shifts.append(entry)
+        if entry["significant_shift"]:
+            significant_shifts.append(entry)
+        updated_tracked[qid] = {
+            "title": entry["title"],
+            "source": entry["source"],
+            "pillar": entry["pillar"],
+            "prob_pct": curr_p,
+            "as_of": entry["as_of"],
+        }
+
+    inflections = [s for s in horizon_signals if s.get("score_band") == "STRUCTURAL_INFLECTION"]
+    active_forecasts = load_active_forecasts(forecast_log_path)
+
+    analytics = {
+        "daily_section8_triggered": bool(inflections or significant_shifts),
+        "structural_inflections_count": len(inflections),
+        "significant_prob_shifts_count": len(significant_shifts),
+        "new_horizon_signals": horizon_signals,
+        "prob_shifts": prob_shifts,
+        "significant_prob_shifts": significant_shifts,
+        "active_forecasts": active_forecasts,
+        "horizon_hygiene_report": horizon_hygiene,
+    }
+    return analytics, seen_horizon, updated_tracked
+
+
 def load_state(state_path: Path) -> dict[str, Any]:
     if state_path.exists():
         data = json.loads(state_path.read_text(encoding="utf-8"))
@@ -2120,6 +2508,8 @@ def load_state(state_path: Path) -> dict[str, Any]:
         data.setdefault("trigger_config", dict(DEFAULT_TRIGGER_CONFIG))
         data.setdefault("portfolio_weights", dict(DEFAULT_PORTFOLIO_WEIGHTS))
         data.setdefault("event_calendar", [])
+        data.setdefault("seen_horizon_signals", {})
+        data.setdefault("tracked_forecasts", {})
         return data
     return {
         "last_run_utc": None,
@@ -2129,6 +2519,8 @@ def load_state(state_path: Path) -> dict[str, Any]:
         "trigger_config": dict(DEFAULT_TRIGGER_CONFIG),
         "portfolio_weights": dict(DEFAULT_PORTFOLIO_WEIGHTS),
         "event_calendar": [],
+        "seen_horizon_signals": {},
+        "tracked_forecasts": {},
     }
 
 
@@ -2145,6 +2537,16 @@ def main() -> None:
     parser.add_argument("--verdict", type=str, default="")
     parser.add_argument("--thesis", type=str, default="")
     parser.add_argument("--invalidation", type=str, default="")
+    parser.add_argument("--log-forecast", action="store_true")
+    parser.add_argument("--forecast-log", type=Path, default=Path(".workbuddy-ai/state/forecast_log.jsonl"))
+    parser.add_argument("--forecast-id", type=str, default="")
+    parser.add_argument("--pillar", type=str, default="GEOPOLITICS_ORDER")
+    parser.add_argument("--horizon", type=str, default="1-3Y")
+    parser.add_argument("--claim", type=str, default="")
+    parser.add_argument("--prob", type=float, default=50.0)
+    parser.add_argument("--base-rate-source", type=str, default="")
+    parser.add_argument("--signposts", type=str, default="")
+    parser.add_argument("--forecast-status", type=str, default="OPEN")
     args = parser.parse_args()
 
     if args.validate_bc:
@@ -2365,29 +2767,37 @@ def main() -> None:
             "detail": f"Tier-1 binary catalyst within {BINARY_EVENT_WINDOW_HOURS}h: {names}. Suppress aggressive add-on verdicts.",
         })
 
-    # 7. Signal deduplication & materiality scoring
-    cutoff = now - timedelta(days=DEDUP_TTL_DAYS)
-    seen: dict[str, str] = {
-        fp: ts for fp, ts in state.get("seen_signals", {}).items()
-        if datetime.fromisoformat(ts) >= cutoff
-    }
-    new_signals: list[dict[str, Any]] = []
-    suppressed_duplicates = 0
-    dropped_low_score = 0
-    for sig in ingest.get("candidate_signals", []):
-        score = float(sig.get("score", 0))
-        if score < MIN_MATERIALITY_SCORE:
-            dropped_low_score += 1
-            continue
-        fp = item_fingerprint(sig)
-        if fp in seen:
-            suppressed_duplicates += 1
-            continue
-        seen[fp] = now.isoformat()
-        enriched = dict(sig)
-        enriched["score_band"] = score_band(score)
-        new_signals.append(enriched)
-    new_signals.sort(key=lambda x: float(x.get("score", 0)), reverse=True)
+    # 7. Signal deduplication, materiality scoring & v3.3 Primary-Source Hygiene Gate
+    new_signals, seen, source_hygiene_report = filter_signals_with_hygiene(
+        ingest.get("candidate_signals", []),
+        state.get("seen_signals", {}),
+        now,
+        DEDUP_TTL_DAYS,
+        score_band,
+    )
+    suppressed_duplicates = source_hygiene_report["duplicates_suppressed"]
+    dropped_low_score = source_hygiene_report["low_signal_dropped"]
+
+    # 7b. v3.3 World Horizon analytics (30D dedup, source hygiene, forecast prob deltas)
+    horizon_analytics, seen_horizon, updated_tracked_forecasts = evaluate_horizon_analytics(
+        ingest, state, now, args.forecast_log
+    )
+    total_blocked_secondary = (
+        source_hygiene_report["blocked_secondary_count"]
+        + horizon_analytics["horizon_hygiene_report"]["blocked_secondary_count"]
+    )
+    if (
+        total_blocked_secondary > 0
+        or source_hygiene_report["primary_share_pct"] < MIN_PRIMARY_SHARE_PCT
+    ):
+        regime_flags.append({
+            "kind": "SOURCE_HYGIENE_WARNING",
+            "detail": (
+                f"Blocked {total_blocked_secondary} secondary/aggregator items; "
+                f"market primary share {source_hygiene_report['primary_share_pct']:.1f}% "
+                f"(target >= {MIN_PRIMARY_SHARE_PCT:.0f}%)."
+            ),
+        })
 
     # 8. Trigger Distances + Veto Conditions
     trigger_config = state.get("trigger_config") or dict(DEFAULT_TRIGGER_CONFIG)
@@ -2428,6 +2838,24 @@ def main() -> None:
         if rows:
             bars_by_symbol[sym] = sorted(rows, key=lambda b: b.get("t", ""))
     decision_grades = grade_decision_log(args.decision_log, current_prices, bars_by_symbol)
+    logged_forecast = None
+    if args.log_forecast and not args.dry_run:
+        if not args.forecast_id:
+            parser.error("--log-forecast requires --forecast-id")
+        logged_forecast = upsert_forecast_log(
+            args.forecast_log,
+            now.strftime("%Y-%m-%d"),
+            args.forecast_id,
+            args.pillar,
+            args.horizon,
+            args.claim,
+            args.prob,
+            args.base_rate_source,
+            args.signposts,
+            args.invalidation,
+            status=args.forecast_status,
+        )
+        horizon_analytics["active_forecasts"] = load_active_forecasts(args.forecast_log)
 
     # 11. Persist state unless --dry-run
     if not args.dry_run:
@@ -2438,6 +2866,8 @@ def main() -> None:
             "alpaca_dates": alpaca_analytics.get("latest_dates") or state.get("alpaca_dates", {}),
             "btc_etf_summary": btc_summary,
             "seen_signals": seen,
+            "seen_horizon_signals": seen_horizon,
+            "tracked_forecasts": updated_tracked_forecasts,
             "trigger_config": trigger_config,
             "portfolio_weights": state.get("portfolio_weights", dict(DEFAULT_PORTFOLIO_WEIGHTS)),
             "event_calendar": state.get("event_calendar", []),
@@ -2463,12 +2893,17 @@ def main() -> None:
         "structured_canaries": structured_canaries,
         "btc_etf_summary": btc_summary,
         "new_signals": new_signals,
+        "source_hygiene_report": source_hygiene_report,
+        "horizon_analytics": horizon_analytics,
         "decision_log_grades": decision_grades,
         "logged_decision": logged_entry,
+        "logged_forecast": logged_forecast,
         "audit_counts": {
             "kept": len(new_signals),
             "duplicates_suppressed": suppressed_duplicates,
             "low_signal_dropped": dropped_low_score,
+            "blocked_secondary_sources": total_blocked_secondary,
+            "primary_share_pct": source_hygiene_report["primary_share_pct"],
         },
     }
     print(json.dumps(output, indent=2, ensure_ascii=False))
