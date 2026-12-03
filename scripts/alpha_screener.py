@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from schemas.ingest_schema import load_simple_yaml  # noqa: E402
+from schemas.ingest_schema import load_local_env, load_simple_yaml  # noqa: E402
 from scripts.tactical_radar import analyze_symbol  # noqa: E402
 
 MOCK_BASE = {
@@ -636,6 +636,7 @@ def main() -> int:
     parser.add_argument("--log-watchlist", action="store_true")
     parser.add_argument("--grade-watchlist", action="store_true")
     args = parser.parse_args()
+    load_local_env()
 
     cfg = load_simple_yaml(args.config)
     preloaded, opt_map, snap_map = _load_alpaca_bundle(args.alpaca)

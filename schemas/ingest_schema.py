@@ -7,11 +7,40 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
+
+
+def load_local_env(start_dir: str | Path | None = None) -> list[str]:
+    """Load key=value pairs from local .env files into os.environ (setdefault only).
+
+    Never overwrites existing shell environment variables and never prints values.
+    """
+    base = Path(start_dir).resolve() if start_dir else Path(__file__).resolve().parents[1]
+    loaded: list[str] = []
+    for candidate in (base / ".env", base.parent / ".env"):
+        if not candidate.is_file():
+            continue
+        try:
+            for raw in candidate.read_text(encoding="utf-8").splitlines():
+                line = raw.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                if line.startswith("export "):
+                    line = line[7:].strip()
+                key, _, val = line.partition("=")
+                key = key.strip()
+                val = val.strip().strip('"').strip("'")
+                if key and key not in os.environ:
+                    os.environ[key] = val
+                    loaded.append(key)
+        except OSError:
+            continue
+    return loaded
 
 REQUIRED_TOP_LEVEL = [
     "fred_csvs",

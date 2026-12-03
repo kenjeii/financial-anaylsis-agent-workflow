@@ -19,7 +19,7 @@ REPO = Path(__file__).resolve().parent
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
-from schemas.ingest_schema import load_simple_yaml  # noqa: E402
+from schemas.ingest_schema import load_local_env, load_simple_yaml  # noqa: E402
 from evals.run_eval import (  # noqa: E402
     A_TEMPLATE, D_TEMPLATE, GOOD_B, GOOD_C,
     make_alpaca, make_ingest, make_state,
@@ -150,6 +150,7 @@ def main() -> int:
     args = parser.parse_args()
 
     repo = Path(args.repo_root).resolve()
+    load_local_env(repo)
     state_dir = Path(args.state_dir) if args.state_dir else repo / "data" / "state"
     out_dir = Path(args.out_dir) if args.out_dir else repo / "data" / "briefs"
     state_dir.mkdir(parents=True, exist_ok=True)

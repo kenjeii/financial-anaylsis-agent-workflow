@@ -20,11 +20,15 @@ import argparse
 import json
 import os
 import ssl
+import sys
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from schemas.ingest_schema import load_local_env  # noqa: E402
 
 DATA_BASE_URL = "https://data.alpaca.markets"
 
@@ -273,6 +277,7 @@ def main() -> None:
     parser.add_argument("--include-universe", action="store_true", help="Fetch batched bars for alpha_universe.json")
     parser.add_argument("--universe-file", type=Path, default=Path(__file__).resolve().parents[1] / "references" / "alpha_universe.json")
     args = parser.parse_args()
+    load_local_env()
 
     api_key = os.environ.get("APCA_API_KEY_ID", "").strip()
     api_secret = os.environ.get("APCA_API_SECRET_KEY", "").strip()
