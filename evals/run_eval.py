@@ -654,8 +654,166 @@ def alpha_v6_tests() -> dict:
     return {"pass": all(checks.values()), "checks": checks, "observed": observed}
 
 
+def v7_logic_audit_tests() -> dict:
+    """Verify v7.0 bug fixes & all 3 pillars:
+    1) Regime duration sign fix + Holdings causal factor attribution & tail risk,
+    2) World Situation AGI/Robotics S-curve state machine & Hype-vs-Reality check,
+    3) Underestimated growth valuation disconnect & frontier future-growth optionality.
+    """
+    from scripts.alpha_screener import screen_candidate
+    from scripts.alpha_verifier import verify_candidate
+    from scripts.diff_and_state import compute_regime_matrix
+    from scripts.fetch_edgar import mock_edgar_facts
+    from scripts.holdings_analyzer import compute_holdings_analysis
+    from scripts.world_situation import evaluate_world_situation
+
+    checks: dict[str, bool] = {}
+    observed: dict[str, object] = {}
+
+    # 1a. Regime duration sign fix: yields SURGING (+35bps) + TLT falling (-4%) MUST be REFLATION_OR_FISCAL_PRESSURE
+    ind_up = {
+        "DGS10_VELOCITY": {"chg_5d_bps": 35.0},
+        "T10Y2Y": {"latest_value": 0.45},
+        "HY_CREDIT_SPREAD": {"wow_delta_bps": 2.0},
+    }
+    alp_up = {"tickers": {"TLT": {"ret_5d_pct": -4.0, "rv_21d_ann_pct": 19.0}}, "ratios": {"CPER_GLD": {"chg_5d_pct": 0.5}}}
+    reg_up = compute_regime_matrix(ind_up, alp_up)
+
+    # 1b. Yields FALLING (-35bps) + TLT surging (+4%) + credit widening (+25bps) MUST be RECESSION_FLIGHT_TO_SAFETY
+    ind_dn = {
+        "DGS10_VELOCITY": {"chg_5d_bps": -35.0},
+        "T10Y2Y": {"latest_value": 0.50},
+        "HY_CREDIT_SPREAD": {"wow_delta_bps": 25.0},
+    }
+    alp_dn = {"tickers": {"TLT": {"ret_5d_pct": 4.0, "rv_21d_ann_pct": 14.0}}, "ratios": {"CPER_GLD": {"chg_5d_pct": -2.5}}}
+    reg_dn = compute_regime_matrix(ind_dn, alp_dn)
+
+    checks["regime_yield_surge_is_reflation"] = reg_up["regime"] == "REFLATION_OR_FISCAL_PRESSURE"
+    checks["regime_yield_drop_credit_widen_is_recession"] = reg_dn["regime"] == "RECESSION_FLIGHT_TO_SAFETY"
+    observed["regime_sign_audit"] = {
+        "yields_up": {"regime": reg_up["regime"], "duration_score": reg_up["axis_scores"]["duration_rates"]},
+        "yields_down_credit_stress": {"regime": reg_dn["regime"], "duration_score": reg_dn["axis_scores"]["duration_rates"]},
+    }
+
+    # 1c. Holdings causal attribution + market structure + 60D VaR/CVaR
+    alp_mock = make_alpaca("2026-12-03")
+    ha = compute_holdings_analysis(alp_mock)
+    nvda_h = (ha.get("holdings") or {}).get("NVDA") or {}
+    tail = ha.get("portfolio_tail_risk") or {}
+    checks["holdings_attribution_and_structure"] = (
+        ha.get("available") is True
+        and bool((nvda_h.get("attribution") or {}).get("available"))
+        and "dominant_driver" in ((nvda_h.get("attribution") or {}).get("decomp_5d") or {})
+        and "trend_stage" in (nvda_h.get("structure") or {})
+        and "vwap_20d" in (nvda_h.get("structure") or {})
+    )
+    checks["portfolio_var_cvar_computed"] = (
+        tail.get("available") is True
+        and tail.get("daily_var_95_pct") is not None
+        and tail.get("daily_cvar_95_pct") is not None
+    )
+    observed["nvda_attribution"] = {
+        "stage": (nvda_h.get("structure") or {}).get("trend_stage"),
+        "driver_5d": ((nvda_h.get("attribution") or {}).get("decomp_5d") or {}).get("dominant_driver"),
+        "tail_risk": tail,
+    }
+
+    # 2. World Situation AGI / Robotics / Energy S-Curve State Machine
+    ws = evaluate_world_situation(
+        new_signals=[
+            {"title": "CISA KEV actively exploited vulnerability wave", "url": "https://cve.now/feed?filter=kev", "source": "CISA", "score": 9, "source_tier": "TIER_1_PRIMARY"},
+        ],
+        horizon_signals=[
+            {"title": "ARXIV_ROBOTICS: Dexterous Humanoid Manipulation via Multimodal VLA World Models", "url": "https://arxiv.org/abs/2612.0001", "source": "arXiv cs.RO", "score": 8, "source_tier": "TIER_1_PRIMARY"},
+            {"title": "HF frontier paper: Test-Time Reasoning Scaling for Autonomous Coding Agents", "url": "https://huggingface.co/papers/2612.0002", "source": "HF", "score": 8, "source_tier": "TIER_1_PRIMARY"},
+            {"title": "EIA_ENERGY: Data center power grid interconnection and nuclear SMR baseload demand surge", "url": "https://www.eia.gov/todayinenergy/detail.php?id=999", "source": "EIA", "score": 8, "source_tier": "TIER_1_PRIMARY"},
+        ],
+        prob_shifts=[
+            {"id": "poly-agi", "title": "Will an autonomous AI agent pass SWE-bench 90% by 2027?", "pillar": "TECH_SUBSTRATE", "prob_pct": 68.0, "delta_pp": 12.0, "url": "https://polymarket.com/market/agi"},
+        ],
+        indicators={"WPU1174": {"zscore_60d": 1.4}, "HY_CREDIT_SPREAD": {"latest_value_pct": 3.4}},
+        alpaca={"tickers": {"GRID": {"ret_5d_pct": 3.2}, "TSM": {"ret_5d_pct": 2.4, "ret_20d_pct": 5.5}}, "ratios": {"CPER_GLD": {"chg_5d_pct": 1.8}, "SMH_IGV": {"chg_5d_pct": 2.1}}},
+    )
+    active_ids = set(ws.get("active_track_ids") or [])
+    rec_themes = {x["theme"] for x in (ws.get("recommended_alpha_themes") or [])}
+    checks["world_agi_robotics_energy_active"] = (
+        {"AGI_REASONING_AGENTS", "ROBOTICS_EMBODIED_AI", "COMPUTE_ENERGY_SUBSTRATE"}.issubset(active_ids)
+        and "ROBOTICS_EMBODIED_AI" in rec_themes
+        and bool(ws.get("active_cross_track_chains"))
+    )
+    observed["world_situation"] = {
+        "spine": ws.get("world_spine"),
+        "active_tracks": sorted(active_ids),
+        "recommended_themes": [x["theme"] for x in (ws.get("recommended_alpha_themes") or [])[:4]],
+    }
+
+    # 3. Underestimated growth disconnect + Frontier robotics optionality + Overvalued hype rejection
+    cfg = load_simple_yaml(REPO / "agent_config.yaml")
+    arch_cfg = json.loads((REPO / "references/alpha_archetypes.json").read_text(encoding="utf-8"))
+
+    under_cand = screen_candidate({
+        "hypothesis_id": "eval-underval",
+        "candidate_ticker": "UNDERVAL",
+        "sector_benchmark": "XLI",
+        "archetype_hint": "UNDERESTIMATED_GROWTH_DISCONNECT",
+        "clues": [
+            {"url": "https://arxiv.org/abs/2612.0001"},
+            {"url": "https://www.eia.gov/todayinenergy/detail.php?id=999"},
+        ],
+    }, cfg, mock=True, limit=60)
+    under_cand["metrics"]["resid_alpha_60d_ann_pct"] = 2.0
+    under_ver = verify_candidate(under_cand, arch_cfg, mock_edgar_facts("UNDERVAL", live_price=under_cand["metrics"]["close"]))
+
+    sym_cand = screen_candidate({
+        "hypothesis_id": "eval-sym",
+        "candidate_ticker": "SYM",
+        "sector_benchmark": "XLI",
+        "archetype_hint": "FRONTIER_FUTURE_GROWTH_OPTIONALITY",
+        "clues": [
+            {"url": "https://arxiv.org/abs/2612.0001"},
+            {"url": "https://huggingface.co/papers/2612.0002"},
+        ],
+    }, cfg, mock=True, limit=60)
+    sym_cand["metrics"]["resid_alpha_60d_ann_pct"] = 4.0
+    sym_cand["metrics"]["r2_vs_qqq_60d"] = 0.30
+    sym_ver = verify_candidate(sym_cand, arch_cfg, mock_edgar_facts("SYM", live_price=sym_cand["metrics"]["close"]))
+
+    hype_cand = screen_candidate({
+        "hypothesis_id": "eval-hype",
+        "candidate_ticker": "HYPE",
+        "sector_benchmark": "QQQ",
+        "clues": [
+            {"url": "https://arxiv.org/abs/2612.0001"},
+            {"url": "https://huggingface.co/papers/2612.0002"},
+        ],
+    }, cfg, mock=True, limit=60)
+    hype_ver = verify_candidate(hype_cand, arch_cfg, mock_edgar_facts("HYPE", live_price=hype_cand["metrics"]["close"]))
+
+    checks["underestimated_growth_matched"] = (
+        under_ver["archetype_id"] == "UNDERESTIMATED_GROWTH_DISCONNECT"
+        and under_ver["deterministic_verdict"] == "STRONG_MATCH"
+        and (under_ver["edgar_facts"].get("growth_adj_multiple") or 9.0) <= 0.40
+    )
+    checks["frontier_robotics_growth_matched"] = (
+        sym_ver["archetype_id"] == "FRONTIER_FUTURE_GROWTH_OPTIONALITY"
+        and sym_ver["deterministic_verdict"] == "STRONG_MATCH"
+        and (sym_ver["edgar_facts"].get("rd_to_rev_pct") or 0.0) >= 10.0
+    )
+    checks["overvalued_hype_rejected"] = (
+        hype_ver["deterministic_verdict"] == "WEAK_OR_FAIL"
+        and any(a["id"] == "ANTI_OVERVALUED_HYPE" for a in hype_ver["anti_patterns_triggered"])
+    )
+    observed["pillar3_valuation_audit"] = {
+        "UNDERVAL": {"archetype": under_ver["archetype_id"], "verdict": under_ver["deterministic_verdict"], "growth_adj_mult": under_ver["edgar_facts"].get("growth_adj_multiple")},
+        "SYM": {"archetype": sym_ver["archetype_id"], "verdict": sym_ver["deterministic_verdict"], "rd_to_rev_pct": sym_ver["edgar_facts"].get("rd_to_rev_pct")},
+        "HYPE": {"verdict": hype_ver["deterministic_verdict"], "anti": [a["id"] for a in hype_ver["anti_patterns_triggered"]]},
+    }
+
+    return {"pass": all(checks.values()), "checks": checks, "observed": observed}
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run v4.1/v5.0/v6.0 replay evaluation suite")
+    parser = argparse.ArgumentParser(description="Run v4.1/v5.0/v6.0/v7.0 replay evaluation suite")
     parser.add_argument("--out", default="results/latest/eval_scorecard.json")
     parser.add_argument("--fixtures-dir", default=str(REPO / "evals/fixtures"))
     args = parser.parse_args()
@@ -674,14 +832,16 @@ def main() -> int:
     }
     guard = compiler_guard_tests(config)
     v6_suite = alpha_v6_tests()
+    v7_suite = v7_logic_audit_tests()
     scorecard = {
         "generated_utc": datetime.now(timezone.utc).isoformat(),
-        "framework": "MacroPulse Agent v6.0 replay eval + alpha v6 + compiler guard",
+        "framework": "MacroPulse Agent v7.0 replay eval + logic audit + alpha v7 + compiler guard",
         "summary": summary,
-        "pass": summary["failed"] == 0 and summary["total"] >= 3 and guard["pass"] and v6_suite["pass"],
+        "pass": summary["failed"] == 0 and summary["total"] >= 3 and guard["pass"] and v6_suite["pass"] and v7_suite["pass"],
         "fixtures": results,
         "compiler_guard": guard,
         "alpha_v6": v6_suite,
+        "v7_logic_audit": v7_suite,
     }
     out = Path(args.out)
     if not out.is_absolute():

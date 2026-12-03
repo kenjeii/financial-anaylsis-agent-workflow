@@ -4,7 +4,7 @@ profile:
   language: zh-TW
   tone_intensity: HIGH
   disclaimer: "以上純屬個人看盤碎念，不構成投資建議。"
-  agent_version: "6.0.0"
+  agent_version: "7.0.0"
 
 sources:
   primary_share_min_pct: 70
@@ -28,6 +28,9 @@ sources:
     polymarket: "https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=20&order=volume24hr&ascending=false"
     nber: "https://www.nber.org/rss/new.xml"
     bis: "https://www.bis.org/doclist/rss_all_categories.rss"
+    arxiv_ai: "https://export.arxiv.org/rss/cs.AI"
+    arxiv_robotics: "https://export.arxiv.org/rss/cs.RO"
+    eia_energy: "https://www.eia.gov/rss/todayinenergy.xml"
   alpaca_expected_symbols:
     - SGOV
     - GLD
@@ -92,7 +95,7 @@ privacy:
 alpha_scout:
   enabled: true
   min_clues: 2
-  max_candidates_per_run: 2
+  max_candidates_per_run: 3
   extended_ret_20d_pct: 35.0
   extended_pct_from_sma20: 20.0
   max_qqq_corr_warning: 0.85

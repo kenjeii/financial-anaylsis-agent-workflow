@@ -30,37 +30,58 @@ MOCK_BASE = {
     "NEE": 82.0, "CEG": 310.0, "FSLR": 240.0, "CRWD": 340.0,
     "PANW": 380.0, "ANET": 410.0, "KLAC": 740.0, "AVGO": 185.0,
     "CIBR": 101.0, "ITA": 152.0, "KRE": 58.0, "PAVE": 41.0, "IGV": 100.0,
+    "XLI": 135.0, "XBI": 95.0, "ISRG": 510.0, "SYM": 32.0, "TER": 115.0,
+    "CGNX": 42.0, "DDOG": 122.0, "UNDERVAL": 55.0, "TRAP": 18.0, "HYPE": 92.0,
 }
 
 
 def mock_bars(symbol: str, limit: int) -> list[dict]:
+    """Deterministic multi-regime synthetic bars (uptrends, pullbacks, chop, and downtrends)."""
     sym = symbol.upper()
     base = MOCK_BASE.get(sym, 100.0)
     seed = sum(ord(ch) * (idx + 1) for idx, ch in enumerate(sym))
     phase = (seed % 23) * 0.41
-    # Distinct idiosyncratic drift & frequency so cross-sectional alpha & correlation diverge realistically
-    drift = 0.0012 + ((seed % 11) - 3) * 0.00025
     freq = 4.0 + (seed % 5) * 1.1
-    amp = 0.008 + (seed % 4) * 0.003
+    amp = 0.011 + (seed % 4) * 0.004
+
+    # Realistic regime diversity (no artificial universal upward drift!)
+    if sym == "QQQ":
+        drift = 0.0005
+    elif sym in ("VRT", "ETN", "PWR", "CRWD", "ANET", "KLAC", "ISRG", "CEG"):
+        drift = 0.0014
+    elif sym in ("SYM", "TER", "CGNX", "DDOG", "UNDERVAL"):
+        # Pulled-back / quiet underestimated base
+        drift = -0.0006
+    elif sym in ("TRAP", "HYPE"):
+        drift = -0.0022
+    else:
+        # Spread across negative, flat, and positive drifts so backtest is discriminative
+        drift = ((seed % 11) - 5) * 0.00035
+
     end = datetime.now(timezone.utc).date() - timedelta(days=1)
     out = []
     for i in range(limit):
         d = end - timedelta(days=limit - 1 - i)
         if sym == "QQQ":
-            c = base * (1.0 + 0.0010 * i + 0.007 * math.sin(i / 5.0))
+            c = base * (1.0 + drift * i + 0.008 * math.sin(i / 5.0))
+        elif sym in ("SYM", "TER", "CGNX", "DDOG", "UNDERVAL"):
+            # Initial drawdown followed by quiet stabilization in last 10 bars
+            pullback = -0.14 * math.sin(min(i, limit - 10) / max(1.0, (limit - 10) / math.pi))
+            stabilize = 0.0025 * max(0, i - (limit - 10))
+            c = base * (1.0 + pullback + stabilize + 0.006 * math.sin(i / freq + phase))
         else:
-            c = base * (1.0 + drift * i + amp * math.sin(i / freq + phase) + 0.003 * math.cos(i / 2.7 + phase))
-        # Deterministic late-window accumulation signature for strong bottleneck leaders
-        is_recent_coil = sym in ("VRT", "ETN", "PWR", "CRWD", "ANET", "KLAC") and i >= limit - 5
-        vol = int((2_000_000 + (seed % 7) * 250_000 + i * 2500) * (1.55 if is_recent_coil else 1.0))
+            c = base * (1.0 + drift * i + amp * math.sin(i / freq + phase) + 0.005 * math.cos(i / 2.7 + phase))
+        c = max(1.0, c)
+        is_recent_coil = sym in ("VRT", "ETN", "PWR", "CRWD", "ANET", "KLAC", "SYM", "TER", "UNDERVAL") and i >= limit - 5
+        vol = int((2_000_000 + (seed % 7) * 250_000 + i * 2000) * (1.50 if is_recent_coil else 1.0))
         trades = int(18_000 + i * 20)
-        close_pos = 0.999 if is_recent_coil else 0.997
+        close_pos = 0.998 if is_recent_coil else 0.997
         out.append({
             "t": d.strftime("%Y-%m-%dT00:00:00Z"),
             "c": round(c, 4),
             "o": round(c * close_pos, 4),
-            "h": round(c * (1.003 if is_recent_coil else 1.007), 4),
-            "l": round(c * (0.991 if is_recent_coil else 0.993), 4),
+            "h": round(c * (1.004 if is_recent_coil else 1.009), 4),
+            "l": round(c * (0.991 if is_recent_coil else 0.991), 4),
             "v": vol,
             "n": trades,
             "vw": round(c * 0.9985, 4),
@@ -423,6 +444,8 @@ def scan_universe(
                 "ticker": sym,
                 "theme": theme_id,
                 "sector_benchmark": bench,
+                "close": m.get("close"),
+                "drawdown_60d_pct": m.get("drawdown_60d_pct"),
                 "composite_score": composite,
                 "resid_alpha_20d_pct": m.get("resid_alpha_20d_pct"),
                 "resid_alpha_60d_ann_pct": m.get("resid_alpha_60d_ann_pct"),
@@ -432,16 +455,51 @@ def scan_universe(
                 "pct_from_sma20": m.get("pct_from_sma20"),
                 "vcp_coil_score": tac.get("vcp_coil_score"),
                 "clv_5d_avg": tac.get("clv_5d_avg"),
+                "up_down_vol_ratio_20d": tac.get("up_down_vol_ratio_20d"),
                 "rvol_20d": tac.get("rvol_20d"),
                 "foresee_bias": tac.get("foresee_bias"),
                 "tactical_notices": [n.get("code") for n in notices],
+                "underestimated_setup_score": round(
+                    (2.0 if -40.0 <= float(m.get("drawdown_60d_pct") or 0.0) <= -5.0 else 0.0)
+                    + (1.5 if float(m.get("pct_from_sma20") or 99.0) <= 6.0 else 0.0)
+                    + (1.2 if float(tac.get("clv_5d_avg") or 0.0) >= 0.05 else 0.0)
+                    + (1.0 if float(tac.get("up_down_vol_ratio_20d") or 0.0) >= 1.05 else 0.0)
+                    + (1.0 if float(m.get("corr_20d_vs_QQQ") or 1.0) <= 0.70 else 0.0)
+                    + (1.0 if theme_id in ("ROBOTICS_EMBODIED_AI", "FUTURE_ENERGY_NUCLEAR_STORAGE", "AI_BIOTECH_SYNTHETIC_LIFE", "CLOUD_DATA_INFRA") else 0.0),
+                    2,
+                ),
             })
 
     rows.sort(key=lambda r: r["composite_score"], reverse=True)
+    underestimated_pool = sorted(
+        [
+            r for r in rows
+            if float(r.get("pct_from_sma20") or 99.0) <= 8.0
+            and float(r.get("drawdown_60d_pct") or 0.0) <= -3.0
+        ],
+        key=lambda r: (r["underestimated_setup_score"], float(r.get("clv_5d_avg") or 0.0)),
+        reverse=True,
+    )
+    frontier_pool = [
+        r for r in rows
+        if r.get("theme") in ("ROBOTICS_EMBODIED_AI", "FUTURE_ENERGY_NUCLEAR_STORAGE", "AI_BIOTECH_SYNTHETIC_LIFE")
+    ]
+    # Blend momentum alpha leaders + underestimated pullbacks + frontier future-growth into top_candidates
+    blended: list[dict[str, Any]] = []
+    seen_b: set[str] = set()
+    for pool in (rows[:6], underestimated_pool[:4], frontier_pool[:4]):
+        for r in pool:
+            if r["ticker"] not in seen_b and len(blended) < top_n:
+                seen_b.add(r["ticker"])
+                blended.append(r)
+
     return {
         "generated_utc": datetime.now(timezone.utc).isoformat(),
         "scanned_count": len(rows),
-        "top_candidates": rows[:top_n],
+        "momentum_alpha_leaders": rows[:8],
+        "underestimated_pullbacks": underestimated_pool[:8],
+        "frontier_future_growth": frontier_pool[:8],
+        "top_candidates": blended,
         "all_ranked": rows,
     }
 

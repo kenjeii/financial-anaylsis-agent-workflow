@@ -65,6 +65,8 @@ _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 from tactical_radar import compute_portfolio_tactical_radar  # noqa: E402
+from holdings_analyzer import compute_holdings_analysis  # noqa: E402
+from world_situation import evaluate_world_situation  # noqa: E402
 
 # Series where changes are read in basis points (1% = 100 bps)
 BPS_SERIES = {
@@ -827,6 +829,18 @@ def compute_alpaca_analytics(
             price_alerts.append(
                 f"{sym} high-volume breakdown: {r1:+.2f}% on {vol_ratio:.2f}x 20D volume, below SMA20 ({sma_20})"
             )
+        elif (
+            is_fresh
+            and sym in {"QQQ", "NVDA", "CIBR", "SOFI", "GLD"}
+            and r1 is not None
+            and r1 >= 3.0
+            and vol_ratio is not None
+            and vol_ratio >= 1.6
+            and not below_sma20
+        ):
+            price_alerts.append(
+                f"{sym} high-volume breakout/reclaim: {r1:+.2f}% on {vol_ratio:.2f}x 20D volume, above SMA20 ({sma_20})"
+            )
 
     # Cross-asset proxy ratios
     ratios: dict[str, Any] = {}
@@ -1305,11 +1319,18 @@ def compute_regime_matrix(
     liquidity_score = round(sum(liq_parts) / len(liq_parts), 2) if liq_parts else 0.0
 
     duration_parts: list[float] = []
-    if d10_vel.get("chg_5d_bps") is not None:
-        duration_parts.append(_clip(-d10_vel["chg_5d_bps"] / 25.0, -1.5, 1.5))
+    d10_5d_bps = d10_vel.get("chg_5d_bps")
+    if d10_5d_bps is not None:
+        # Yields UP -> negative duration_score (rate pressure); Yields DOWN -> positive (easing)
+        duration_parts.append(_clip(-d10_5d_bps / 25.0, -1.5, 1.5))
     if curve is not None:
-        duration_parts.append(_clip((curve - 0.20) / 0.30, -1.2, 1.2))
+        # Bear steepening (long yields surging) is NOT easing; only treat steeper curve as supportive when 10Y isn't spiking.
+        if d10_5d_bps is not None and d10_5d_bps >= 10.0:
+            duration_parts.append(_clip(-abs(curve - 0.20) / 0.30, -1.0, 0.0))
+        else:
+            duration_parts.append(_clip((curve - 0.20) / 0.30, -1.2, 1.2))
     if tlt_5d is not None:
+        # TLT UP (yields DOWN) -> positive duration_score; TLT DOWN -> negative
         duration_parts.append(_clip(tlt_5d / 3.0, -1.2, 1.2))
     if tlt_rv is not None and tlt_rv >= 18.0:
         duration_parts.append(-0.4)
@@ -1326,16 +1347,17 @@ def compute_regime_matrix(
         hyg_ief_5d is not None and hyg_ief_5d <= -0.8
     )
 
+    # v7.0 fix: positive duration_score = yields FALLING (TLT UP); negative duration_score = yields RISING (TLT DOWN).
     if liquidity_score <= -0.8 and growth_score <= -0.4:
         regime = "LIQUIDITY_AND_CREDIT_SQUEEZE"
         meaning = "流動性收縮疊加信用定價惡化：高 Beta（IQQ/NVDA/BTC）與授信（SOFI）雙重承壓，優先守住現金與風險紀律。"
-    elif duration_score <= -0.8 and (growth_score <= -0.3 or credit_widening):
+    elif duration_score >= 0.8 and (growth_score <= -0.3 or credit_widening):
         regime = "RECESSION_FLIGHT_TO_SAFETY"
-        meaning = "衰退避險型利率下行：長債下跌但信用利差走闊或成長軸轉弱，並非成長股順風，對 SOFI 尤為不利。"
-    elif duration_score <= -0.8 and growth_score > -0.3:
+        meaning = "衰退避險型利率下行：長債殖利率走低但信用利差走闊或成長軸轉弱，並非成長股順風，對 SOFI 尤為不利。"
+    elif duration_score >= 0.8 and growth_score > -0.3:
         regime = "GOLDILOCKS_EASING"
         meaning = "溫和寬鬆順風：長端利率下行且信用與成長軸穩定，有利估值修復。"
-    elif duration_score >= 0.8:
+    elif duration_score <= -0.8:
         regime = "REFLATION_OR_FISCAL_PRESSURE"
         meaning = "長端利率上行擠壓：折現率墊高，壓抑高估值成長股與黃金機會成本。"
     elif liquidity_score <= -0.8:
@@ -1348,7 +1370,7 @@ def compute_regime_matrix(
     disagreement = (
         (growth_score >= 0.5 and liquidity_score <= -0.8)
         or (growth_score <= -0.5 and liquidity_score >= 0.8)
-        or (duration_score >= 0.8 and growth_score <= -0.5)
+        or (duration_score <= -0.8 and growth_score <= -0.5)
     )
     confidence = round(
         min(1.0, (abs(growth_score) + abs(liquidity_score) + abs(duration_score)) / 6.0),
@@ -2868,6 +2890,21 @@ def main() -> None:
         )
         horizon_analytics["active_forecasts"] = load_active_forecasts(args.forecast_log)
 
+    # 10b. v7.0 Holdings causal price attribution + World Situation S-curve model
+    holdings_attribution = compute_holdings_analysis(
+        ingest.get("alpaca_data"),
+        weights=state.get("portfolio_weights", dict(DEFAULT_PORTFOLIO_WEIGHTS)),
+        tactical_radar=alpaca_analytics.get("tactical_radar"),
+    )
+    world_situation = evaluate_world_situation(
+        new_signals=new_signals,
+        horizon_signals=horizon_analytics.get("new_horizon_signals", []),
+        prob_shifts=horizon_analytics.get("prob_shifts", []),
+        indicators=indicators_out,
+        alpaca=alpaca_analytics,
+        canaries=structured_canaries,
+    )
+
     # 11. Persist state unless --dry-run
     if not args.dry_run:
         args.state.parent.mkdir(parents=True, exist_ok=True)
@@ -2899,6 +2936,7 @@ def main() -> None:
         "trigger_distances": trigger_distances,
         "indicators": indicators_out,
         "alpaca_analytics": alpaca_analytics,
+        "holdings_attribution": holdings_attribution,
         "portfolio_diagnostics": portfolio_diagnostics,
         "event_risk": event_risk,
         "structured_canaries": structured_canaries,
@@ -2906,6 +2944,7 @@ def main() -> None:
         "new_signals": new_signals,
         "source_hygiene_report": source_hygiene_report,
         "horizon_analytics": horizon_analytics,
+        "world_situation": world_situation,
         "decision_log_grades": decision_grades,
         "logged_decision": logged_entry,
         "logged_forecast": logged_forecast,

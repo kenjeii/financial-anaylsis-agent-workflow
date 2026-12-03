@@ -1,7 +1,135 @@
 {
-  "version": "6.0.0",
-  "description": "Empirical Alpha Archetypes defining verifiable quantitative & SEC fundamental characteristics, historical anchor benchmarks, and failure anti-patterns.",
+  "version": "7.0.0",
+  "description": "Empirical Alpha Archetypes covering Bottleneck Compounders, Mandate Inflections, Tactical Coils, Contrarian Turnarounds, Underestimated Growth Disconnects, and Frontier Future-Tech Optionality.",
   "archetypes": [
+    {
+      "archetype_id": "UNDERESTIMATED_GROWTH_DISCONNECT",
+      "name": "Underestimated Growth Disconnect (Fundamental Up / Price Ignored)",
+      "thesis_summary": "Market misprices a healthy, expanding compounder due to macro drawdown or neglect: cheap EV/Sales-to-growth multiple, strong Rule of 40, expanding margins, and early institutional stabilization before consensus re-rates.",
+      "historical_anchors": [
+        {
+          "ticker": "SOFI",
+          "inflection_window": "2024-Q2",
+          "observed_facts": "Traded near multi-month drawdown with <0.20 EV/Sales-to-growth while GAAP profitability turned positive and revenue grew >20% YoY."
+        },
+        {
+          "ticker": "FTNT",
+          "inflection_window": "2024-Q2",
+          "observed_facts": "Pulled back >20% while operating margin expanded >+300bps and Rule of 40 stayed >40, leading to a sharp rerating."
+        }
+      ],
+      "characteristics": [
+        {
+          "id": "not_chased_price",
+          "label": "Not chased: price within <= +8% of SMA20 (or pulled back off highs)",
+          "source": "screen",
+          "metric": "pct_from_sma20",
+          "op": "<=",
+          "threshold": 8.0,
+          "weight": 1.0
+        },
+        {
+          "id": "cheap_growth_multiple",
+          "label": "Underestimated multiple: EV/Sales per 1% YoY growth <= 0.40",
+          "source": "edgar",
+          "metric": "growth_adj_multiple",
+          "op": "<=",
+          "threshold": 0.40,
+          "weight": 1.4
+        },
+        {
+          "id": "healthy_rule_of_40",
+          "label": "Quality growth efficiency: Rule of 40 (RevYoY + FCF/Op Margin) >= 22",
+          "source": "edgar",
+          "metric": "rule_of_40",
+          "op": ">=",
+          "threshold": 22.0,
+          "weight": 1.2
+        },
+        {
+          "id": "solid_rev_growth",
+          "label": "YoY quarterly revenue growth >= 12%",
+          "source": "edgar",
+          "metric": "rev_yoy_pct",
+          "op": ">=",
+          "threshold": 12.0,
+          "weight": 1.0
+        },
+        {
+          "id": "balance_sheet_safety",
+          "label": "Cash / Long-term debt >= 0.40 (survives high-rate regimes)",
+          "source": "edgar",
+          "metric": "cash_to_debt",
+          "op": ">=",
+          "threshold": 0.40,
+          "weight": 0.8
+        }
+      ]
+    },
+    {
+      "archetype_id": "FRONTIER_FUTURE_GROWTH_OPTIONALITY",
+      "name": "Frontier Future-Growth Optionality (AGI / Robotics / Next-Gen Energy / AI-Bio)",
+      "thesis_summary": "Pre-consensus future growth leader investing heavily in R&D moat on an active World Horizon S-Curve (AGI, embodied robotics, nuclear/storage, AI biotech) with accelerating revenue, improving gross margins, and clean liquidity.",
+      "historical_anchors": [
+        {
+          "ticker": "ISRG",
+          "inflection_window": "Early surgical robotics S-curve",
+          "observed_facts": "Sustained >12% R&D-to-revenue moat investment, recurring instrument gross margin expansion, and compounding multi-year installed base."
+        },
+        {
+          "ticker": "ANET",
+          "inflection_window": "2023-Q1",
+          "observed_facts": "High R&D intensity (>13% of revenue), >20% top-line growth, >60% gross margin, and low debt ahead of AI networking inflection."
+        }
+      ],
+      "characteristics": [
+        {
+          "id": "rd_moat_intensity",
+          "label": "Future-tech R&D intensity >= 10% of revenue",
+          "source": "edgar",
+          "metric": "rd_to_rev_pct",
+          "op": ">=",
+          "threshold": 10.0,
+          "weight": 1.3
+        },
+        {
+          "id": "high_top_line_growth",
+          "label": "YoY quarterly revenue growth >= 18%",
+          "source": "edgar",
+          "metric": "rev_yoy_pct",
+          "op": ">=",
+          "threshold": 18.0,
+          "weight": 1.1
+        },
+        {
+          "id": "margin_expansion",
+          "label": "Gross margin expanding >= +80 bps YoY (moat validation)",
+          "source": "edgar",
+          "metric": "gross_margin_delta_bps",
+          "op": ">=",
+          "threshold": 80.0,
+          "weight": 1.1
+        },
+        {
+          "id": "cash_runway",
+          "label": "Cash / Long-term debt >= 0.60 (self-funded R&D runway)",
+          "source": "edgar",
+          "metric": "cash_to_debt",
+          "op": ">=",
+          "threshold": 0.60,
+          "weight": 0.9
+        },
+        {
+          "id": "non_crowded_beta",
+          "label": "Independent of crowded Nasdaq beta (R2 vs QQQ <= 0.65)",
+          "source": "screen",
+          "metric": "r2_vs_qqq_60d",
+          "op": "<=",
+          "threshold": 0.65,
+          "weight": 0.8
+        }
+      ]
+    },
     {
       "archetype_id": "BOTTLENECK_CAPEX_COMPOUNDER",
       "name": "Physical Bottleneck Capex Compounder",
@@ -138,7 +266,7 @@
     {
       "archetype_id": "TACTICAL_COIL_ACCUMULATION",
       "name": "Tactical Volatility Coil & Institutional Accumulation",
-      "thesis_summary": "Pre-breakout microstructure setup: volatility contraction (VCP), stealth accumulation (high CLV + up/down volume > 1.25), institutional block size surge, and non-extended price.",
+      "thesis_summary": "Pre-breakout microstructure setup: volatility contraction (VCP), stealth accumulation (high CLV + up/down volume > 1.20), institutional block size surge, and non-extended price.",
       "historical_anchors": [
         {
           "ticker": "ANET",
@@ -176,7 +304,7 @@
         },
         {
           "id": "near_high_non_extended",
-          "label": "Within 10% of 60D high and < 15% above SMA20",
+          "label": "Not overextended: < 15% above SMA20",
           "source": "screen",
           "metric": "pct_from_sma20",
           "op": "<=",
@@ -257,11 +385,11 @@
   "anti_patterns": [
     {
       "id": "ANTI_NEGATIVE_RESID_ALPHA",
-      "label": "Negative 60D residual alpha despite headline narrative",
+      "label": "Severe negative 60D residual alpha (< -15% ann) — falling knife without base",
       "source": "screen",
       "metric": "resid_alpha_60d_ann_pct",
       "op": "<",
-      "threshold": -5.0
+      "threshold": -15.0
     },
     {
       "id": "ANTI_MARGIN_EROSION",
@@ -278,6 +406,14 @@
       "metric": "share_dilution_yoy_pct",
       "op": ">",
       "threshold": 6.0
+    },
+    {
+      "id": "ANTI_OVERVALUED_HYPE",
+      "label": "Expensive growth-adjusted multiple (EV/Sales per 1% growth > 1.25)",
+      "source": "edgar",
+      "metric": "growth_adj_multiple",
+      "op": ">",
+      "threshold": 1.25
     }
   ]
 }

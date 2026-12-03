@@ -1,0 +1,99 @@
+{
+  "version": "7.0.0",
+  "description": "Six frontier structural tracks for identifying world situation, AGI/robotics trajectory, energy/compute physics, geopolitics, productivity, and demographic shifts.",
+  "tracks": [
+    {
+      "track_id": "AGI_REASONING_AGENTS",
+      "label": "AGI, Reasoning Models & Autonomous Agents",
+      "pillar": "TECH_SUBSTRATE",
+      "baseline_stage": "CAPEX_INFLECTION",
+      "keywords": [
+        "agi", "reasoning", "test-time", "agent", "agentic", "frontier model",
+        "openai", "anthropic", "deepmind", "gemini", "claude", "inference",
+        "world model", "scaling", "benchmark", "coding agent", "synthetic data",
+        "hugging face", "arxiv", "open-weight", "reinforcement learning"
+      ],
+      "alpha_themes": ["CLOUD_DATA_INFRA", "SEMIS_PACKAGING_OPTICS", "CYBER_ZERO_TRUST"],
+      "second_order_implication": "Inference cost collapse shifts value from raw pre-training GPUs toward memory/optics, enterprise agent orchestration, and automated cybersecurity defense."
+    },
+    {
+      "track_id": "ROBOTICS_EMBODIED_AI",
+      "label": "Robotics, Humanoids & Embodied AI",
+      "pillar": "TECH_SUBSTRATE",
+      "baseline_stage": "EARLY_PILOT",
+      "keywords": [
+        "robot", "robotics", "humanoid", "embodied", "vla", "vision-language-action",
+        "actuator", "manipulation", "autonomous", "drone", "warehouse automation",
+        "surgical", "lidar", "dexterous", "sim-to-real", "self-driving", "robotaxi"
+      ],
+      "alpha_themes": ["ROBOTICS_EMBODIED_AI", "DEFENSE_DRONE_AUTONOMY"],
+      "second_order_implication": "Convergence of multimodal VLA models with falling actuator/sensor costs turns aging-workforce shortages into multi-year industrial and logistics robotics capex."
+    },
+    {
+      "track_id": "COMPUTE_ENERGY_SUBSTRATE",
+      "label": "Compute, Grid Bottlenecks & Next-Gen Energy",
+      "pillar": "TECH_SUBSTRATE",
+      "baseline_stage": "CAPEX_INFLECTION",
+      "keywords": [
+        "grid", "power", "nuclear", "smr", "fusion", "transformer", "substation",
+        "electricity", "interconnection", "data center", "cooling", "tsmc", "wafer",
+        "hbm", "cowos", "packaging", "photonics", "eia", "uranium", "copper", "battery", "storage"
+      ],
+      "alpha_themes": ["AI_POWER_GRID", "FUTURE_ENERGY_NUCLEAR_STORAGE", "SEMIS_PACKAGING_OPTICS", "METALS_INDUSTRIAL_RESHORING"],
+      "second_order_implication": "Physical electrons, cooling, transformers, and advanced packaging remain harder bottlenecks than software weights, giving multi-year pricing power to physical bottleneck suppliers."
+    },
+    {
+      "track_id": "GEOPOLITICS_TECH_BIFURCATION",
+      "label": "Geopolitics, Export Controls & Sovereign Defense",
+      "pillar": "GEOPOLITICS_ORDER",
+      "baseline_stage": "CAPEX_INFLECTION",
+      "keywords": [
+        "export control", "tariff", "sanction", "taiwan", "china", "bis", "pentagon",
+        "defense", "nato", "ukraine", "ceasefire", "hormuz", "red sea", "supply chain",
+        "reshoring", "sovereign", "cisa", "kev", "cyberattack", "critical infrastructure"
+      ],
+      "alpha_themes": ["DEFENSE_DRONE_AUTONOMY", "CYBER_ZERO_TRUST", "METALS_INDUSTRIAL_RESHORING"],
+      "second_order_implication": "Tech bifurcation and active state-level cyber/kinetic competition create non-discretionary multi-year procurement floors for defense autonomy, cybersecurity, and reshoring."
+    },
+    {
+      "track_id": "MACRO_PRODUCTIVITY_LABOR",
+      "label": "AI Productivity vs Labor & Fiscal Dominance",
+      "pillar": "ECONOMY_PRODUCTIVITY",
+      "baseline_stage": "EARLY_PILOT",
+      "keywords": [
+        "productivity", "labor", "unemployment", "wage", "displacement", "automation",
+        "nber", "bis", "imf", "oecd", "fiscal", "deficit", "sovereign debt", "inflation",
+        "yield curve", "central bank", "recession", "gdp"
+      ],
+      "alpha_themes": ["FINTECH_CREDIT_RAILS", "CLOUD_DATA_INFRA"],
+      "second_order_implication": "If AI boosts corporate margins while fiscal deficits keep long-end yields elevated, capital concentrates in self-funded high-FCF compounders over debt-reliant stories."
+    },
+    {
+      "track_id": "DEMOGRAPHICS_DIGITAL_SOCIETY",
+      "label": "Demographics, Aging Labor, AI Bio & Digital Rails",
+      "pillar": "SOCIETY_DEMOGRAPHICS",
+      "baseline_stage": "MASS_DEPLOYMENT",
+      "keywords": [
+        "demograph", "aging", "fertility", "population", "healthcare", "biotech",
+        "drug discovery", "protein", "longevity", "stablecoin", "digital asset",
+        "settlement", "regulation", "governance", "household", "inequality"
+      ],
+      "alpha_themes": ["AI_BIOTECH_SYNTHETIC_LIFE", "ROBOTICS_EMBODIED_AI", "FINTECH_CREDIT_RAILS"],
+      "second_order_implication": "Structural demographic contraction makes automation and AI-accelerated healthcare non-optional, while digital settlement rails expand outside legacy banking hours."
+    }
+  ],
+  "cross_track_chains": [
+    {
+      "id": "CHAIN_AGING_TO_ROBOTICS",
+      "from_tracks": ["DEMOGRAPHICS_DIGITAL_SOCIETY", "AGI_REASONING_AGENTS"],
+      "to_tracks": ["ROBOTICS_EMBODIED_AI", "COMPUTE_ENERGY_SUBSTRATE"],
+      "narrative": "Aging labor contraction + multimodal VLA reasoning models accelerate embodied robotics deployment, compounding physical power and sensor demand."
+    },
+    {
+      "id": "CHAIN_AGI_TO_POWER_AND_SECURITY",
+      "from_tracks": ["AGI_REASONING_AGENTS", "GEOPOLITICS_TECH_BIFURCATION"],
+      "to_tracks": ["COMPUTE_ENERGY_SUBSTRATE"],
+      "narrative": "Autonomous agents and sovereign AI competition simultaneously stress electrical grids/packaging and expand the attack surface for mandatory zero-trust cybersecurity."
+    }
+  ]
+}

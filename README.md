@@ -1,4 +1,15 @@
-# portfolio-macro-intel — 專案流程（v6.0.0）
+# portfolio-macro-intel — 專案流程（v7.0.0）
+
+v7.0 經過完整邏輯與假設審計後，圍繞三大核心能力全面重構：
+1. **自有持倉價格異動因果拆解（`scripts/holdings_analyzer.py` + `scripts/tactical_radar.py` + `scripts/diff_and_state.py` 利率體制符號修復）**：
+   - 修復 `compute_regime_matrix()` 過去將長債殖利率飆升誤判為 `GOLDILOCKS_EASING` 的符號反轉錯誤，並區分熊陡與牛陡。
+   - 對每檔持倉做四因子 OLS 歸因（大盤 `SPY` × 利率 `TLT` × 美元 `UUP` × 產業輪動 × 個股特質殘差），搭配 Wyckoff 趨勢階段、20D 錨定 VWAP、ATR 支撐阻力比、量能/IV 預警，以及 60D 歷史 VaR95／CVaR95 尾端風險。
+2. **世界局勢、AGI、機器人與前沿 S-Curve 識別引擎（`scripts/world_situation.py`、`references/world_tracks.json`、`scripts/fetch_feeds.py`）**：
+   - 補齊真正的前沿一手源：解析 **Metaculus API v2**、擴大 **Polymarket** 至 AGI/機器人/核能/量子/半導體、新增 **arXiv `cs.AI` & `cs.RO`（機器人/具身智能）** 與 **EIA Today in Energy**、升級 **Hugging Face Daily Papers** 不再一律以 5 分丟棄。
+   - 建立 6 大世界軌道（`AGI_REASONING_AGENTS`、`ROBOTICS_EMBODIED_AI`、`COMPUTE_ENERGY_SUBSTRATE`、`GEOPOLITICS_TECH_BIFURCATION`、`MACRO_PRODUCTIVITY_LABOR`、`DEMOGRAPHICS_DIGITAL_SOCIETY`），對每條軌道做「敘事 vs. 物理/市場現實交叉驗證（`REALITY_CONFIRMED` / `EARLY_SIGNAL_UNPRICED` / `NARRATIVE_AHEAD_OF_PHYSICS`）」與跨軌道因果傳導。
+3. **尋找真正 Alpha、被低估（Underestimated）與未來潛力成長股（`scripts/fetch_edgar.py`、`scripts/alpha_screener.py`、`scripts/alpha_verifier.py`）**：
+   - 打破單純追動能的盲點：結合 Alpaca 即時股價與 SEC EDGAR XBRL 稀釋股數／TTM 營收／研發費用／FCF，計算即時 **EV/Sales、成長調整倍數（`growth_adj_multiple`）、Rule of 40、R&D 護城河強度（`rd_to_rev_pct`）**。
+   - 宇宙擴充至 10 大主題（新增 `ROBOTICS_EMBODIED_AI`、`FUTURE_ENERGY_NUCLEAR_STORAGE`、`AI_BIOTECH_SYNTHETIC_LIFE`），分三池掃描（`momentum_alpha_leaders`、`underestimated_pullbacks`、`frontier_future_growth`），新增 `UNDERESTIMATED_GROWTH_DISCONNECT` 與 `FRONTIER_FUTURE_GROWTH_OPTIONALITY` 兩大實證原型，並以 `ANTI_OVERVALUED_HYPE` 攔截高估故事股。
 
 v6.0 全面升級為 **Tactical Microstructure + Fact-Verified Alpha Engine**：
 - **短線量能／IV／微結構預警雷達（`scripts/tactical_radar.py`）**：利用 Alpaca SIP bars（含交易筆數 `n`）、SIP snapshots（買賣價差）與 Indicative Options Snapshots（ATM IV、IV−RV 溢價、25D Put/Call Skew、Call/Put 量比），自動偵測 `BREAKOUT_COIL_WITH_ACCUMULATION`、`STEALTH_ACCUMULATION`、`BLOCK_FOOTPRINT_SURGE`、`IV_EVENT_PRICING_SPIKE`、`CALL_SKEW_GAMMA_PRESSURE`、`DISTRIBUTION_CHURN_WARNING`，在行情發動前於 Section 2 與 Section 9 發出預警。

@@ -324,33 +324,40 @@ def main() -> int:
             for s in primary_signals
         ).lower()
 
-        scored_themes: list[tuple[int, dict]] = []
+        scored_themes: list[tuple[float, dict]] = []
+        world_theme_scores = {
+            str(x.get("theme")): float(x.get("world_score") or 0.0)
+            for x in ((report.get("world_situation") or {}).get("recommended_alpha_themes") or [])
+        }
         for rule in cg.get("theme_rules") or []:
             t_id = str(rule.get("theme") or "")
             t_meta = univ.get(t_id) or {}
-            hits = 0
+            hits = 0.0
             reasons: list[str] = []
+            if t_id in world_theme_scores:
+                hits += min(4.0, world_theme_scores[t_id] * 0.5)
+                reasons.append(f"world_track_score:{world_theme_scores[t_id]}")
             for kw in t_meta.get("signal_keywords") or []:
                 if str(kw).lower() in text_blob:
-                    hits += 1
+                    hits += 1.0
                     reasons.append(f"keyword:{kw}")
             for rt in rule.get("ratio_triggers") or []:
                 r_obj = ratios.get(rt.get("id")) or {}
                 chg5 = r_obj.get("chg_5d_pct")
                 if chg5 is not None:
                     if rt.get("condition") == "chg_5d_above" and float(chg5) >= float(rt.get("value", 0)):
-                        hits += 2
+                        hits += 2.0
                         reasons.append(str(rt.get("reason")))
                     elif rt.get("condition") == "chg_5d_below" and float(chg5) <= float(rt.get("value", 0)):
-                        hits += 2
+                        hits += 2.0
                         reasons.append(str(rt.get("reason")))
             for it in rule.get("indicator_triggers") or []:
                 ind = indicators.get(it.get("id")) or {}
                 if it.get("condition") == "zscore_above" and ind.get("zscore_60d") is not None and float(ind["zscore_60d"]) >= float(it.get("value", 0)):
-                    hits += 1
+                    hits += 1.0
                     reasons.append(str(it.get("reason")))
                 elif it.get("condition") == "value_above" and ind.get("latest_value") is not None and float(ind["latest_value"]) >= float(it.get("value", 0)):
-                    hits += 1
+                    hits += 1.0
                     reasons.append(str(it.get("reason")))
             if hits > 0:
                 scored_themes.append((hits, {**rule, "theme": t_id, "reasons": reasons}))
@@ -371,20 +378,28 @@ def main() -> int:
                 seen_urls.add(url)
 
         min_clues = int((config.get("alpha_scout") or {}).get("min_clues", 2))
-        max_cands = int((config.get("alpha_scout") or {}).get("max_candidates_per_run", 2))
-        scan_top = []
+        max_cands = int((config.get("alpha_scout") or {}).get("max_candidates_per_run", 3))
+        scan_data = {}
         if paths["alpha_universe_scan"].exists():
             scan_data = json.loads(paths["alpha_universe_scan"].read_text(encoding="utf-8"))
-            scan_top = scan_data.get("top_candidates") or []
+        scan_top = scan_data.get("top_candidates") or []
+        underest_pool = scan_data.get("underestimated_pullbacks") or []
+        frontier_pool = scan_data.get("frontier_future_growth") or []
 
         hypotheses = []
         if len(primary) >= min_clues and scan_top:
             active_themes = _active_themes_from_causal_graph(primary)
             theme_map = {t["theme"]: t for t in active_themes}
-            # Prioritize top-ranked universe outliers belonging to causally triggered themes, then pure alpha outliers
-            ordered_outliers = [r for r in scan_top if r.get("theme") in theme_map] + [
-                r for r in scan_top if r.get("theme") not in theme_map
-            ]
+            # Balance selection across (1) causally aligned alpha leader, (2) underestimated pullback, (3) frontier future-growth
+            theme_leaders = [r for r in scan_top if r.get("theme") in theme_map]
+            ordered_outliers = []
+            seen_o = set()
+            for bucket in (theme_leaders[:2], underest_pool[:2], frontier_pool[:2], scan_top):
+                for row in bucket:
+                    tkr = str(row.get("ticker") or "").upper()
+                    if tkr and tkr not in seen_o:
+                        seen_o.add(tkr)
+                        ordered_outliers.append(row)
 
             if args.provider == "openai_compatible" and os.environ.get("LLM_API_KEY"):
                 prompt = (
@@ -569,8 +584,10 @@ def main() -> int:
             ) or "待補充"
             ra = v.get("residual_alpha") or {}
             tac = v.get("tactical") or {}
+            edg = v.get("edgar_facts") or {}
             lines.append(
                 f"- **{c.get('ticker')}**（{c.get('hypothesis_id')}）`{verdict}`｜原型 `{arch_id}` 相似度 `{sim}`（{mc}/{tc} 項特徵命中：{matched_labels}）；"
+                f"估值與成長 EV/S `{edg.get('ev_to_sales')}`、成長調整倍數 `{edg.get('growth_adj_multiple')}`、Rule40 `{edg.get('rule_of_40')}`、R&D `{edg.get('rd_to_rev_pct')}%`；"
                 f"殘差 Alpha 20D `{ra.get('resid_alpha_20d_pct')}%`（Beta_QQQ `{ra.get('beta_qqq_60d')}`、IR `{ra.get('info_ratio_60d')}`）；"
                 f"微結構 `{tac.get('foresee_bias')}`（RVOL `{tac.get('rvol_20d')}x`、VCP `{tac.get('vcp_coil_score')}`）；"
                 f"一手線索與 SEC 證明 {urls[0]} 與 {urls[1]}；擁擠旗標 {flag_text}。"
@@ -632,25 +649,43 @@ def main() -> int:
     def write_analyst() -> None:
         regime = report.get("regime_matrix", {}).get("regime", "UNKNOWN")
         confidence = report.get("regime_matrix", {}).get("confidence", 0)
-        section8 = ("今日無結構性世界脈絡變動，維持既定長期主軸與機率基準。"
-                    if not report.get("horizon_analytics", {}).get("daily_section8_triggered")
-                    else "Fixture structural inflection logged.")
+        ws = report.get("world_situation") or {}
+        if not report.get("horizon_analytics", {}).get("daily_section8_triggered"):
+            section8 = (
+                "今日無結構性世界脈絡變動，維持既定長期主軸與機率基準。\n"
+                f"- 世界局勢前沿主軸（S-Curve 監測）：{ws.get('world_spine', 'N/A')}"
+            )
+        else:
+            section8 = f"Structural inflection logged. World Spine: {ws.get('world_spine', 'N/A')}"
         tactical_ew = ((report.get("alpaca_analytics") or {}).get("tactical_radar") or {}).get("early_warnings") or []
         tactical_lines = (
             "\n".join(f"- **微結構預警 {w.get('symbol')}**（`{w.get('code')}` / `{w.get('foresee_bias')}`）：{w.get('detail')}"
                       for w in tactical_ew[:5])
             if tactical_ew else "- 今日持倉微結構／量能／IV 無異常預警。"
         )
+        ha = report.get("holdings_attribution") or {}
+        ha_highlights = ha.get("key_attribution_highlights") or []
+        tail = ha.get("portfolio_tail_risk") or {}
+        ha_lines = "\n".join(f"- **持倉歸因**：{h}" for h in ha_highlights[:4])
+        if tail.get("available"):
+            tail_line = (
+                f"- **組合 60D 尾端風險**：日 VaR95 `{tail.get('daily_var_95_pct')}%`、"
+                f"CVaR95 `{tail.get('daily_cvar_95_pct')}%`、60D QQQ Beta `{tail.get('effective_beta_qqq_60d')}`。"
+            )
+        else:
+            tail_line = ""
+        sec2_extra = "\n".join(x for x in [tactical_lines, ha_lines, tail_line] if x)
         a_text = A_TEMPLATE.format(
             date=args.date, regime=regime, confidence=confidence,
             section8=section8, alpha_section=alpha_section_text(),
-        ).replace("- See report alpaca_analytics.", f"- See report alpaca_analytics.\n{tactical_lines}")
+        ).replace("- See report alpaca_analytics.", f"- See report alpaca_analytics.\n{sec2_extra}")
         if args.provider == "openai_compatible":
             alpha_ctx = {}
             if alpha_enabled and paths["alpha_verify"].exists():
                 alpha_ctx = json.loads(paths["alpha_verify"].read_text(encoding="utf-8"))
             prompt = ("Write Deliverable A in Traditional Chinese from this report JSON and alpha_verify JSON. "
-                      "Only use numbers present in the JSONs. Include Section 2 tactical early warnings and Section 9 verified archetype matches.\n"
+                      "Only use numbers present in the JSONs. Include Section 2 holdings factor attribution & tactical warnings, "
+                      "Section 8 world situation S-curve spine, and Section 9 verified archetype/valuation matches.\n"
                       + json.dumps(report, ensure_ascii=False)[:10000]
                       + "\nALPHA_VERIFY:\n" + json.dumps(alpha_ctx, ensure_ascii=False)[:4000])
             text = strip_code_fence(call_llm(prompt) or "")
@@ -799,7 +834,7 @@ def main() -> int:
             return str(path)
 
     summary = {
-        "pipeline": "MacroPulse Agent v6.0",
+        "pipeline": "MacroPulse Agent v7.0",
         "mode": args.mode, "date": args.date, "provider": args.provider,
         "skip_network": args.skip_network, "dry_run": args.dry_run,
         "alpha_enabled": alpha_enabled,

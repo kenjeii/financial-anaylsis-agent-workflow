@@ -1,95 +1,95 @@
 {
-  "generated_utc": "2026-12-03T03:05:12.462326+00:00",
+  "generated_utc": "2026-12-03T03:25:00.714914+00:00",
   "mode": "mock",
   "horizon_days": 20,
-  "universe_sampled": 28,
-  "signals_triggered": 219,
-  "hit_rate_pct": 92.2,
-  "mean_beta_adj_alpha_pct": 3.67,
-  "avg_win_alpha_pct": 4.03,
-  "avg_loss_alpha_pct": -0.7,
-  "mean_mfe_pct": 3.88,
-  "mean_mae_pct": -0.7,
+  "universe_sampled": 40,
+  "signals_triggered": 174,
+  "hit_rate_pct": 84.5,
+  "mean_beta_adj_alpha_pct": 2.46,
+  "avg_win_alpha_pct": 3.16,
+  "avg_loss_alpha_pct": -1.37,
+  "mean_mfe_pct": 3.44,
+  "mean_mae_pct": -1.39,
   "sample_trades": [
     {
-      "ticker": "ETN",
+      "ticker": "ISRG",
       "as_of": "2026-08-09",
-      "fwd_ret_pct": 7.5,
-      "fwd_beta_adj_alpha_pct": 8.64,
-      "mfe_pct": 8.26,
-      "mae_pct": -0.49
+      "fwd_ret_pct": 5.1,
+      "fwd_beta_adj_alpha_pct": 5.12,
+      "mfe_pct": 6.04,
+      "mae_pct": -0.7
     },
     {
-      "ticker": "ETN",
+      "ticker": "ISRG",
       "as_of": "2026-08-19",
-      "fwd_ret_pct": 2.86,
-      "fwd_beta_adj_alpha_pct": 3.26,
-      "mfe_pct": 3.92,
-      "mae_pct": -0.27
+      "fwd_ret_pct": 2.32,
+      "fwd_beta_adj_alpha_pct": 2.33,
+      "mfe_pct": 3.55,
+      "mae_pct": -0.67
     },
     {
-      "ticker": "ETN",
+      "ticker": "ISRG",
       "as_of": "2026-08-29",
-      "fwd_ret_pct": 3.14,
-      "fwd_beta_adj_alpha_pct": 4.94,
-      "mfe_pct": 3.86,
-      "mae_pct": -0.7
+      "fwd_ret_pct": 0.67,
+      "fwd_beta_adj_alpha_pct": -0.3,
+      "mfe_pct": 2.17,
+      "mae_pct": -0.71
     },
     {
-      "ticker": "ETN",
-      "as_of": "2026-09-08",
-      "fwd_ret_pct": 6.61,
-      "fwd_beta_adj_alpha_pct": 8.38,
-      "mfe_pct": 7.36,
-      "mae_pct": -0.7
-    },
-    {
-      "ticker": "ETN",
+      "ticker": "ISRG",
       "as_of": "2026-09-18",
-      "fwd_ret_pct": 3.93,
-      "fwd_beta_adj_alpha_pct": 5.35,
-      "mfe_pct": 4.69,
-      "mae_pct": -0.17
+      "fwd_ret_pct": 3.74,
+      "fwd_beta_adj_alpha_pct": 3.74,
+      "mfe_pct": 4.67,
+      "mae_pct": -0.73
     },
     {
-      "ticker": "ETN",
+      "ticker": "ISRG",
       "as_of": "2026-09-28",
-      "fwd_ret_pct": 2.1,
-      "fwd_beta_adj_alpha_pct": 5.97,
-      "mfe_pct": 2.81,
+      "fwd_ret_pct": 4.78,
+      "fwd_beta_adj_alpha_pct": 5.2,
+      "mfe_pct": 5.72,
+      "mae_pct": -0.8
+    },
+    {
+      "ticker": "ISRG",
+      "as_of": "2026-10-08",
+      "fwd_ret_pct": 3.08,
+      "fwd_beta_adj_alpha_pct": 3.09,
+      "mfe_pct": 4.12,
+      "mae_pct": -0.62
+    },
+    {
+      "ticker": "ISRG",
+      "as_of": "2026-10-18",
+      "fwd_ret_pct": 0.98,
+      "fwd_beta_adj_alpha_pct": 0.95,
+      "mfe_pct": 2.54,
+      "mae_pct": -0.67
+    },
+    {
+      "ticker": "SYM",
+      "as_of": "2026-10-08",
+      "fwd_ret_pct": 5.88,
+      "fwd_beta_adj_alpha_pct": 5.43,
+      "mfe_pct": 6.84,
+      "mae_pct": -0.69
+    },
+    {
+      "ticker": "SYM",
+      "as_of": "2026-10-18",
+      "fwd_ret_pct": 4.71,
+      "fwd_beta_adj_alpha_pct": 4.93,
+      "mfe_pct": 5.65,
       "mae_pct": -0.58
     },
     {
-      "ticker": "ETN",
-      "as_of": "2026-10-08",
-      "fwd_ret_pct": 5.81,
-      "fwd_beta_adj_alpha_pct": 6.64,
-      "mfe_pct": 6.55,
-      "mae_pct": -0.74
-    },
-    {
-      "ticker": "ETN",
-      "as_of": "2026-10-18",
-      "fwd_ret_pct": 4.79,
-      "fwd_beta_adj_alpha_pct": 5.21,
-      "mfe_pct": 5.52,
-      "mae_pct": -0.23
-    },
-    {
-      "ticker": "ETN",
+      "ticker": "SYM",
       "as_of": "2026-10-28",
-      "fwd_ret_pct": 1.41,
-      "fwd_beta_adj_alpha_pct": 4.48,
-      "mfe_pct": 2.12,
-      "mae_pct": -0.55
-    },
-    {
-      "ticker": "ETN",
-      "as_of": "2026-11-07",
-      "fwd_ret_pct": 5.11,
-      "fwd_beta_adj_alpha_pct": 7.51,
-      "mfe_pct": 5.84,
-      "mae_pct": -0.67
+      "fwd_ret_pct": 4.0,
+      "fwd_beta_adj_alpha_pct": 3.81,
+      "mfe_pct": 4.93,
+      "mae_pct": -0.69
     }
   ]
 }

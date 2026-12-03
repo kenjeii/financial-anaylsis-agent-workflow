@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.fetch_edgar import fetch_edgar_for_ticker  # noqa: E402
+from scripts.fetch_edgar import enrich_with_valuation, fetch_edgar_for_ticker  # noqa: E402
 
 
 def _eval_rule(observed: Any, op: str, threshold: Any) -> bool | None:
@@ -58,6 +58,7 @@ def verify_candidate(
 ) -> dict[str, Any]:
     screen_metrics = cand.get("metrics") or {}
     tactical_metrics = screen_metrics.get("tactical") or {}
+    edgar_facts = enrich_with_valuation(edgar_facts, screen_metrics.get("close"))
     hint = str(cand.get("archetype_hint") or "").strip()
 
     best: dict[str, Any] | None = None
@@ -167,7 +168,15 @@ def verify_candidate(
             "gross_margin_delta_bps": edgar_facts.get("gross_margin_delta_bps"),
             "op_margin_pct": edgar_facts.get("op_margin_pct"),
             "op_margin_delta_bps": edgar_facts.get("op_margin_delta_bps"),
+            "fcf_margin_pct": edgar_facts.get("fcf_margin_pct"),
+            "rd_to_rev_pct": edgar_facts.get("rd_to_rev_pct"),
             "cash_to_debt": edgar_facts.get("cash_to_debt"),
+            "market_cap_m": edgar_facts.get("market_cap_m"),
+            "enterprise_value_m": edgar_facts.get("enterprise_value_m"),
+            "ev_to_sales": edgar_facts.get("ev_to_sales"),
+            "rule_of_40": edgar_facts.get("rule_of_40"),
+            "growth_adj_multiple": edgar_facts.get("growth_adj_multiple"),
+            "underestimated_score": edgar_facts.get("underestimated_score"),
             "recent_8k_count": edgar_facts.get("recent_8k_count"),
             "recent_form4_count": edgar_facts.get("recent_form4_count"),
             "primary_proof_urls": edgar_facts.get("primary_proof_urls") or [],
@@ -208,8 +217,9 @@ def main() -> int:
     by_hyp: dict[str, dict[str, Any]] = {}
     for cand in screen.get("candidates") or []:
         sym = str(cand.get("ticker") or "").upper()
+        live_px = (cand.get("metrics") or {}).get("close")
         edgar = overrides.get(sym) or fetch_edgar_for_ticker(
-            sym, cache_dir, mock=args.mock, as_of=date_str,
+            sym, cache_dir, mock=args.mock, as_of=date_str, live_price=live_px,
         )
         res = verify_candidate(cand, archetypes_cfg, edgar)
         verified.append(res)

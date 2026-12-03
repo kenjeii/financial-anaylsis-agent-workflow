@@ -43,10 +43,18 @@ FUND_KEYS = [
 
 POLY_KEYWORDS = re.compile(
     r"fed|rate|inflation|senate|house|president|election|prime minister|"
-    r"tariff|ceasefire|war|government|shutdown|oil|china|taiwan|ukraine|gaza",
+    r"tariff|ceasefire|war|government|shutdown|oil|china|taiwan|ukraine|gaza|"
+    r"\bai\b|\bagi\b|openai|anthropic|gemini|nvidia|robot|humanoid|autonomous|"
+    r"nuclear|fusion|quantum|spacex|semiconductor|chip|recession|gdp",
     re.I,
 )
-POLY_SPORT = re.compile(r"\bvs\.?\b|map winner|match|tour|game \d|handicap|dota|counter-strike", re.I)
+POLY_SPORT = re.compile(r"\bvs\.?\b|map winner|match|tour|game \d|handicap|dota|counter-strike|nba|nfl|mlb|ufc", re.I)
+FRONTIER_TECH_KW = re.compile(
+    r"\bagi\b|reasoning|agent|agentic|robot|humanoid|embodied|\bvla\b|world model|"
+    r"test-time|inference|scaling|open-weight|manipulation|dexterous|autonomous|"
+    r"nuclear|smr|fusion|grid|photonics|quantum",
+    re.I,
+)
 
 
 def fetch(url: str, timeout: int) -> str:
@@ -232,6 +240,9 @@ def main() -> int:
         ("POLYMARKET", endpoints.get("polymarket") or "https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=20&order=volume24hr&ascending=false", json.loads),
         ("NBER", endpoints.get("nber") or "https://www.nber.org/rss/new.xml", parse_rss),
         ("BIS", endpoints.get("bis") or "https://www.bis.org/doclist/rss_all_categories.rss", parse_rss),
+        ("ARXIV_AI", endpoints.get("arxiv_ai") or "https://export.arxiv.org/rss/cs.AI", parse_rss),
+        ("ARXIV_ROBOTICS", endpoints.get("arxiv_robotics") or "https://export.arxiv.org/rss/cs.RO", parse_rss),
+        ("EIA_ENERGY", endpoints.get("eia_energy") or "https://www.eia.gov/rss/todayinenergy.xml", parse_rss),
     ]
     results: dict[str, object] = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as pool:
@@ -298,19 +309,36 @@ def main() -> int:
                 "assets": ["QQQ", "NVDA"],
             })
 
-    # Hugging Face daily papers
+    # Hugging Face daily papers — v7.0 promotes genuine AGI/robotics/reasoning breakthroughs to horizon_signals
     if "HF" in results:
         papers = results["HF"] if isinstance(results["HF"], list) else []
-        for paper in papers[:5]:
-            skeleton["candidate_signals"].append({
-                "title": f"HF daily paper: {paper.get('title', '')}",
-                "url": "https://huggingface.co/api/daily_papers",
-                "source": "Hugging Face daily papers",
-                "published_date": skeleton["date"],
-                "score": 5,
-                "mechanism": "RADAR_BELOW_7",
-                "assets": ["QQQ"],
-            })
+        for paper in papers[:8]:
+            title = str(paper.get("title") or (paper.get("paper") or {}).get("title") or "")
+            summary = str(paper.get("summary") or (paper.get("paper") or {}).get("summary") or "")
+            pid = str((paper.get("paper") or {}).get("id") or paper.get("id") or "")
+            paper_url = f"https://huggingface.co/papers/{pid}" if pid else "https://huggingface.co/papers"
+            is_frontier = bool(FRONTIER_TECH_KW.search(f"{title} {summary}"))
+            if is_frontier:
+                skeleton["horizon_signals"].append({
+                    "pillar": "TECH_SUBSTRATE",
+                    "horizon": "1-3Y",
+                    "score": 8,
+                    "title": f"HF frontier paper: {title}",
+                    "url": paper_url,
+                    "source": "Hugging Face daily papers (primary)",
+                    "published_date": skeleton["date"],
+                    "summary": summary[:280],
+                })
+            else:
+                skeleton["candidate_signals"].append({
+                    "title": f"HF daily paper: {title}",
+                    "url": paper_url,
+                    "source": "Hugging Face daily papers",
+                    "published_date": skeleton["date"],
+                    "score": 5,
+                    "mechanism": "RADAR_BELOW_7",
+                    "assets": ["QQQ"],
+                })
 
     # DefiLlama stablecoins
     if "DEFI_LLAMA" in results:
@@ -340,17 +368,53 @@ def main() -> int:
             if not outs or not prices:
                 continue
             idx = next((i for i, o in enumerate(outs) if str(o).lower() == "yes"), 0)
-            pillar = "ECONOMY_PRODUCTIVITY" if re.search(r"fed|rate|inflation|oil", question, re.I) else "GEOPOLITICS_ORDER"
+            if re.search(r"\bai\b|\bagi\b|openai|anthropic|gemini|nvidia|robot|humanoid|autonomous|nuclear|fusion|quantum|spacex|chip|semiconductor", question, re.I):
+                pillar = "TECH_SUBSTRATE"
+                horizon = "1-3Y"
+            elif re.search(r"fed|rate|inflation|oil|recession|gdp", question, re.I):
+                pillar = "ECONOMY_PRODUCTIVITY"
+                horizon = "6-12M"
+            else:
+                pillar = "GEOPOLITICS_ORDER"
+                horizon = "1-3Y"
             skeleton["forecast_market_snapshots"].append({
                 "id": f"polymarket-{m.get('id')}",
                 "title": question,
                 "source": "Polymarket",
                 "url": "https://polymarket.com/market/" + str(m.get("slug") or m.get("id")),
                 "pillar": pillar,
-                "horizon": "6-12M" if pillar == "ECONOMY_PRODUCTIVITY" else "1-3Y",
+                "horizon": horizon,
                 "prob_pct": round(float(prices[idx]) * 100, 2),
                 "as_of": skeleton["date"],
             })
+
+    # arXiv AI & Robotics + EIA Energy frontier primary feeds (v7.0)
+    for name, src_label in (
+        ("ARXIV_AI", "arXiv cs.AI (primary)"),
+        ("ARXIV_ROBOTICS", "arXiv cs.RO Robotics (primary)"),
+        ("EIA_ENERGY", "US EIA Today in Energy (primary)"),
+    ):
+        if name not in results:
+            continue
+        kept_cnt = 0
+        for item in results[name]:
+            if kept_cnt >= 4:
+                break
+            title = item.get("title", "")
+            summary = item.get("summary", "")
+            if name != "EIA_ENERGY" and not FRONTIER_TECH_KW.search(f"{title} {summary}"):
+                continue
+            skeleton["horizon_signals"].append({
+                "pillar": "TECH_SUBSTRATE",
+                "horizon": "1-3Y" if name != "EIA_ENERGY" else "6-12M",
+                "score": 8,
+                "title": f"{name}: {title}",
+                "url": item.get("url") or "https://arxiv.org/",
+                "source": src_label,
+                "published_date": _iso_date(item.get("published_date", "")),
+                "summary": summary[:280],
+            })
+            kept_cnt += 1
 
     # NBER / BIS horizon research
     for name, pillar in (("NBER", "ECONOMY_PRODUCTIVITY"), ("BIS", "ECONOMY_PRODUCTIVITY")):
@@ -370,9 +434,48 @@ def main() -> int:
                 "summary": item.get("summary", "")[:280],
             })
 
-    # Metaculus is tracked but its API may require auth; errors already recorded.
-    if "METACULUS" in results:
-        skeleton["sources_status"]["METACULUS"] = "OK_UNAPARSED"
+    # Metaculus API v2 parser (v7.0: actually extracts calibrated binary probabilities)
+    if "METACULUS" in results and isinstance(results["METACULUS"], dict):
+        parsed_meta = 0
+        for q in (results["METACULUS"].get("results") or [])[:20]:
+            title = str(q.get("title") or "")
+            if not title:
+                continue
+            prob = None
+            cp = (q.get("community_prediction") or {}).get("full") or {}
+            if cp.get("q2") is not None:
+                prob = float(cp["q2"])
+            else:
+                aggs = ((q.get("question") or {}).get("aggregations") or {}).get("recency_weighted") or {}
+                centers = (aggs.get("latest") or {}).get("centers") or []
+                if centers:
+                    prob = float(centers[0])
+            if prob is None or not (0.0 <= prob <= 1.0):
+                continue
+            if FRONTIER_TECH_KW.search(title):
+                pillar = "TECH_SUBSTRATE"
+            elif re.search(r"gdp|inflation|rate|recession|economy|labor", title, re.I):
+                pillar = "ECONOMY_PRODUCTIVITY"
+            elif re.search(r"demograph|population|health|longevity|society", title, re.I):
+                pillar = "SOCIETY_DEMOGRAPHICS"
+            else:
+                pillar = "GEOPOLITICS_ORDER"
+            qid = q.get("id")
+            qurl = q.get("page_url") or (f"https://www.metaculus.com/questions/{qid}/" if qid else "https://www.metaculus.com/")
+            if qurl.startswith("/"):
+                qurl = "https://www.metaculus.com" + qurl
+            skeleton["forecast_market_snapshots"].append({
+                "id": f"metaculus-{qid}",
+                "title": title,
+                "source": "Metaculus",
+                "url": qurl,
+                "pillar": pillar,
+                "horizon": "1-3Y",
+                "prob_pct": round(prob * 100.0, 2),
+                "as_of": skeleton["date"],
+            })
+            parsed_meta += 1
+        skeleton["sources_status"]["METACULUS"] = f"OK ({parsed_meta} parsed)"
 
     # De-duplicate by URL+title while preserving order.
     for key in ("candidate_signals", "horizon_signals", "forecast_market_snapshots"):

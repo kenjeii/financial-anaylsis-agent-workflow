@@ -1,6 +1,6 @@
 {
-  "generated_utc": "2026-12-03T03:04:51.943435+00:00",
-  "framework": "MacroPulse Agent v6.0 replay eval + alpha v6 + compiler guard",
+  "generated_utc": "2026-12-03T03:24:40.404472+00:00",
+  "framework": "MacroPulse Agent v7.0 replay eval + logic audit + alpha v7 + compiler guard",
   "summary": {
     "total": 4,
     "passed": 4,
@@ -234,18 +234,17 @@
     "observed": {
       "tactical_codes": [
         "BLOCK_FOOTPRINT_SURGE",
-        "BREAKOUT_COIL_WITH_ACCUMULATION",
         "CALL_SKEW_GAMMA_PRESSURE",
         "IV_EVENT_PRICING_SPIKE",
         "STEALTH_ACCUMULATION"
       ],
       "dual_factor": {
-        "beta_qqq_60d": 1.926,
-        "beta_sector_60d": -0.367,
-        "r2_vs_qqq_60d": 0.38,
-        "resid_alpha_60d_ann_pct": 6.91,
-        "resid_alpha_20d_pct": 0.58,
-        "info_ratio_60d": 4.17
+        "beta_qqq_60d": 2.347,
+        "beta_sector_60d": -0.371,
+        "r2_vs_qqq_60d": 0.352,
+        "resid_alpha_60d_ann_pct": -15.58,
+        "resid_alpha_20d_pct": -1.17,
+        "info_ratio_60d": -6.55
       },
       "vrt_verify": {
         "archetype": "BOTTLENECK_CAPEX_COMPOUNDER",
@@ -255,15 +254,85 @@
       "trap_verify": {
         "verdict": "WEAK_OR_FAIL",
         "anti_patterns": [
-          "ANTI_NEGATIVE_RESID_ALPHA",
           "ANTI_MARGIN_EROSION",
-          "ANTI_SHARE_DILUTION"
+          "ANTI_SHARE_DILUTION",
+          "ANTI_OVERVALUED_HYPE"
         ]
       },
       "backtest": {
-        "signals": 171,
-        "hit_rate_pct": 91.8,
-        "mean_beta_adj_alpha_pct": 3.7
+        "signals": 134,
+        "hit_rate_pct": 85.8,
+        "mean_beta_adj_alpha_pct": 2.66
+      }
+    }
+  },
+  "v7_logic_audit": {
+    "pass": true,
+    "checks": {
+      "regime_yield_surge_is_reflation": true,
+      "regime_yield_drop_credit_widen_is_recession": true,
+      "holdings_attribution_and_structure": true,
+      "portfolio_var_cvar_computed": true,
+      "world_agi_robotics_energy_active": true,
+      "underestimated_growth_matched": true,
+      "frontier_robotics_growth_matched": true,
+      "overvalued_hype_rejected": true
+    },
+    "observed": {
+      "regime_sign_audit": {
+        "yields_up": {
+          "regime": "REFLATION_OR_FISCAL_PRESSURE",
+          "duration_score": -0.96
+        },
+        "yields_down_credit_stress": {
+          "regime": "RECESSION_FLIGHT_TO_SAFETY",
+          "duration_score": 1.2
+        }
+      },
+      "nvda_attribution": {
+        "stage": "MARKUP",
+        "driver_5d": "market_spy",
+        "tail_risk": {
+          "available": true,
+          "window_obs": 34,
+          "daily_var_95_pct": -0.1,
+          "daily_cvar_95_pct": -0.1,
+          "worst_day_60d_pct": -0.1,
+          "effective_beta_qqq_60d": 1.0
+        }
+      },
+      "world_situation": {
+        "spine": "AGI_REASONING_AGENTS [CAPEX_INFLECTION / REALITY_CONFIRMED] | ROBOTICS_EMBODIED_AI [EARLY_PILOT / REALITY_CONFIRMED] | COMPUTE_ENERGY_SUBSTRATE [CAPEX_INFLECTION / REALITY_CONFIRMED]",
+        "active_tracks": [
+          "AGI_REASONING_AGENTS",
+          "COMPUTE_ENERGY_SUBSTRATE",
+          "ROBOTICS_EMBODIED_AI"
+        ],
+        "recommended_themes": [
+          "SEMIS_PACKAGING_OPTICS",
+          "CLOUD_DATA_INFRA",
+          "CYBER_ZERO_TRUST",
+          "ROBOTICS_EMBODIED_AI"
+        ]
+      },
+      "pillar3_valuation_audit": {
+        "UNDERVAL": {
+          "archetype": "UNDERESTIMATED_GROWTH_DISCONNECT",
+          "verdict": "STRONG_MATCH",
+          "growth_adj_mult": 0.091
+        },
+        "SYM": {
+          "archetype": "FRONTIER_FUTURE_GROWTH_OPTIONALITY",
+          "verdict": "STRONG_MATCH",
+          "rd_to_rev_pct": 11.4
+        },
+        "HYPE": {
+          "verdict": "WEAK_OR_FAIL",
+          "anti": [
+            "ANTI_NEGATIVE_RESID_ALPHA",
+            "ANTI_OVERVALUED_HYPE"
+          ]
+        }
       }
     }
   }

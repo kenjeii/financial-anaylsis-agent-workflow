@@ -1,31 +1,58 @@
 {
-  "version": "6.0.0",
-  "description": "Curated US-listed thematic supply-chain and idiosyncratic alpha universe mapped to sector benchmarks and macro/primary triggers.",
+  "version": "7.0.0",
+  "description": "Curated 10-theme US-listed supply-chain, AGI/robotics, future-energy, AI-biotech, and underestimated growth universe.",
   "themes": {
+    "ROBOTICS_EMBODIED_AI": {
+      "label": "Robotics, Humanoids, Warehouse Automation, Sensors & Actuators",
+      "sector_benchmark": "XLI",
+      "macro_triggers": ["ROBOTICS_EMBODIED_AI", "DEMOGRAPHICS_DIGITAL_SOCIETY"],
+      "signal_keywords": ["robot", "robotics", "humanoid", "embodied", "vla", "actuator", "lidar", "autonomous", "warehouse", "surgical", "automation", "manipulation"],
+      "tickers": [
+        "ISRG", "SYM", "TER", "CGNX", "ROK", "OUST", "ZBRA", "NOVT", "AUR", "SERV", "BOTZ", "XLI"
+      ]
+    },
+    "FUTURE_ENERGY_NUCLEAR_STORAGE": {
+      "label": "Nuclear Baseload, SMRs, Grid-Scale Storage & Clean Power",
+      "sector_benchmark": "XLU",
+      "macro_triggers": ["COMPUTE_ENERGY_SUBSTRATE", "DHHNGSP"],
+      "signal_keywords": ["nuclear", "smr", "uranium", "fusion", "battery", "storage", "baseload", "eia", "power plant", "generation"],
+      "tickers": [
+        "CEG", "VST", "GEV", "SMR", "OKLO", "CCJ", "FLNC", "EOSE", "FSLR", "URA", "XLU"
+      ]
+    },
+    "AI_BIOTECH_SYNTHETIC_LIFE": {
+      "label": "AI-Accelerated Drug Discovery, Precision Genomics & Synthetic Biology",
+      "sector_benchmark": "XBI",
+      "macro_triggers": ["DEMOGRAPHICS_DIGITAL_SOCIETY", "AGI_REASONING_AGENTS"],
+      "signal_keywords": ["biotech", "protein", "drug discovery", "genomics", "clinical", "synthetic biology", "longevity", "precision medicine"],
+      "tickers": [
+        "TEM", "RXRX", "SDGR", "TWST", "ILMN", "EXAS", "XBI"
+      ]
+    },
     "AI_POWER_GRID": {
       "label": "AI Power, Grid, Transformers & Thermal Management",
       "sector_benchmark": "XLU",
-      "macro_triggers": ["WPU1174", "DHHNGSP", "PCOPPUSDM"],
-      "signal_keywords": ["grid", "power", "transformer", "electricity", "utility", "data center", "cooling", "nuclear", "interconnect", "pjm", "ercot", "substation", "switchgear"],
+      "macro_triggers": ["WPU1174", "PCOPPUSDM", "COMPUTE_ENERGY_SUBSTRATE"],
+      "signal_keywords": ["grid", "power", "transformer", "electricity", "utility", "data center", "cooling", "interconnect", "pjm", "ercot", "substation", "switchgear"],
       "tickers": [
-        "ETN", "PWR", "VRT", "GEV", "HUBB", "EME", "MOD", "FIX",
-        "NEE", "CEG", "VST", "TLN", "BE", "PRIM", "MYRG", "AMSC", "GRID", "XLU"
+        "ETN", "PWR", "VRT", "HUBB", "EME", "MOD", "FIX",
+        "NEE", "TLN", "BE", "PRIM", "MYRG", "AMSC", "GRID", "XLU"
       ]
     },
     "SEMIS_PACKAGING_OPTICS": {
       "label": "Semiconductor Equipment, Packaging, Optical Interconnects & Memory",
       "sector_benchmark": "SMH",
-      "macro_triggers": ["TSMC", "WPU1174"],
+      "macro_triggers": ["TSMC", "COMPUTE_ENERGY_SUBSTRATE", "AGI_REASONING_AGENTS"],
       "signal_keywords": ["tsmc", "wafer", "hbm", "cowos", "packaging", "optical", "transceiver", "photonics", "dram", "nand", "semiconductor", "foundry", "lithography", "memory", "rubin", "blackwell"],
       "tickers": [
         "TSM", "AVGO", "MRVL", "ANET", "COHR", "LITE", "FN", "CLS",
-        "ONTO", "CAMT", "ACLS", "TER", "KLAC", "AMAT", "LRCX", "ASML", "MU", "ARM", "ALAB", "CRDO", "SMH"
+        "ONTO", "CAMT", "ACLS", "KLAC", "AMAT", "LRCX", "ASML", "MU", "ARM", "ALAB", "CRDO", "SMH"
       ]
     },
     "CYBER_ZERO_TRUST": {
       "label": "Cybersecurity, Identity, Zero-Trust & Critical Infrastructure Patching",
       "sector_benchmark": "CIBR",
-      "macro_triggers": ["CISA_KEV"],
+      "macro_triggers": ["CISA_KEV", "GEOPOLITICS_TECH_BIFURCATION"],
       "signal_keywords": ["cve", "kev", "cisa", "vulnerability", "exploit", "ransomware", "zero-day", "zero trust", "firewall", "endpoint", "identity", "cybersecurity", "breach", "authentication"],
       "tickers": [
         "PANW", "CRWD", "FTNT", "ZS", "OKTA", "CYBR", "S", "NET",
@@ -35,7 +62,7 @@
     "DEFENSE_DRONE_AUTONOMY": {
       "label": "Defense Tech, Autonomy, Space, Border & Grid Security",
       "sector_benchmark": "ITA",
-      "macro_triggers": ["GEOPOLITICS_ORDER"],
+      "macro_triggers": ["GEOPOLITICS_TECH_BIFURCATION", "ROBOTICS_EMBODIED_AI"],
       "signal_keywords": ["defense", "pentagon", "dod", "missile", "drone", "autonomous", "munitions", "satellite", "orbit", "contract", "nato", "taiwan", "ukraine", "ceasefire", "export control"],
       "tickers": [
         "LMT", "NOC", "RTX", "LHX", "KTOS", "AVAV", "PLTR", "AXON",
@@ -45,7 +72,7 @@
     "FINTECH_CREDIT_RAILS": {
       "label": "Fintech Lending, Capital Markets, Exchanges & Credit Rails",
       "sector_benchmark": "KRE",
-      "macro_triggers": ["T10Y2Y", "BAMLH0A0HYM2", "DRCCLACBS"],
+      "macro_triggers": ["T10Y2Y", "BAMLH0A0HYM2", "MACRO_PRODUCTIVITY_LABOR"],
       "signal_keywords": ["fintech", "credit", "loan", "bank", "yield curve", "capital markets", "ipo", "brokerage", "stablecoin", "payment", "crypto", "clearing"],
       "tickers": [
         "HOOD", "AFRM", "NU", "PYPL", "SQ", "COIN", "IBKR", "MCO", "SPGI", "SOFI", "KRE", "XLF"
@@ -58,14 +85,14 @@
       "signal_keywords": ["copper", "uranium", "smelting", "mining", "tariff", "reshoring", "infrastructure", "steel", "aluminum", "freight", "industrial", "capex"],
       "tickers": [
         "FCX", "SCCO", "TECK", "AA", "NUE", "STLD", "URI", "CAT",
-        "DE", "MLM", "VMC", "CCJ", "UEC", "NXE", "CPER", "PAVE"
+        "DE", "MLM", "VMC", "UEC", "NXE", "CPER", "PAVE"
       ]
     },
     "CLOUD_DATA_INFRA": {
-      "label": "Enterprise AI Software, Observability, Data Pipelines & Edge",
+      "label": "Enterprise AI Agents, Observability, Data Pipelines & Edge",
       "sector_benchmark": "IGV",
-      "macro_triggers": ["IQQ_INTERNAL_SPLIT"],
-      "signal_keywords": ["agent", "enterprise ai", "inference", "observability", "database", "data lake", "cloud", "saas", "software", "workflow", "hugging face", "model"],
+      "macro_triggers": ["IQQ_INTERNAL_SPLIT", "AGI_REASONING_AGENTS"],
+      "signal_keywords": ["agent", "enterprise ai", "inference", "observability", "database", "data lake", "cloud", "saas", "software", "workflow", "hugging face", "model", "reasoning"],
       "tickers": [
         "DDOG", "SNOW", "MDB", "ESTC", "IOT", "GTLB", "CFLT", "DT", "NOW", "IGV"
       ]

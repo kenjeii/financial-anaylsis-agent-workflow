@@ -1,11 +1,11 @@
 ---
 name: portfolio-macro-intel
-version: 6.0.0
+version: 7.0.0
 agent_created: true
-description: "Code-First Agent Runtime for MacroPulse Agent v6.0: deterministic feed fetching, Alpaca SIP + options/IV + universe bars, tactical volume/IV microstructure early-warning radar, SEC EDGAR XBRL + 8-K/Form 4 verification, Empirical Alpha Archetype similarity proof, dual-factor residual alpha screening, Grounding Compiler for A/D/Section 9, graded watchlist with MFE/MAE, walk-forward backtest, self-repair loop, and GitHub CI."
+description: "Code-First Agent Runtime for MacroPulse Agent v7.0: fixed rate-regime physics, 4-factor holdings price movement causal attribution + 60D VaR/CVaR, tactical volume/IV microstructure early-warning radar, World Situation S-Curve engine (AGI/Robotics/Energy/Geopolitics/Demographics via arXiv/HF/EIA/Metaculus/Polymarket), SEC EDGAR live valuation & R&D moat fetcher, underestimated & frontier future-growth alpha archetypes, Grounding Compiler, and GitHub CI."
 ---
 
-# MacroPulse Agent v6.0 — Code-First Runtime Dispatcher
+# MacroPulse Agent v7.0 — Code-First Runtime Dispatcher
 
 First principle: **deterministic work belongs in Python; only open-ended retrieval, causal reasoning and writing belong to the LLM.** This file dispatches; domain rules live in isolated agent specs and reference docs. Never bypass a gate.
 
