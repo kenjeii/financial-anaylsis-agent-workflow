@@ -542,8 +542,120 @@ def compiler_guard_tests(config: dict) -> dict:
     return {"pass": all(checks.values()), "checks": checks, "observed": observed}
 
 
+def alpha_v6_tests() -> dict:
+    """Verify tactical volume/IV radar, dual-factor residual alpha, SEC/archetype matching & backtest."""
+    from scripts.alpha_screener import dual_factor_alpha, mock_bars, screen_candidate
+    from scripts.alpha_verifier import verify_candidate
+    from scripts.fetch_edgar import mock_edgar_facts
+    from scripts.tactical_radar import analyze_symbol
+    from evals.backtest_archetypes import run_walk_forward
+
+    checks: dict[str, bool] = {}
+    observed: dict[str, object] = {}
+
+    # 1. Tactical microstructure: stealth accumulation + VCP coil + IV event pricing spike
+    bars = mock_bars("VRT", 60)
+    # Engineer the final bar as quiet-price / heavy-RVOL / high-CLV stealth accumulation
+    last = dict(bars[-1])
+    prev_c = float(bars[-2]["c"])
+    last["o"] = round(prev_c * 0.998, 4)
+    last["l"] = round(prev_c * 0.995, 4)
+    last["h"] = round(prev_c * 1.006, 4)
+    last["c"] = round(prev_c * 1.0055, 4)
+    last["v"] = int(float(bars[-2]["v"]) * 2.1)
+    last["n"] = max(1, int(float(bars[-2]["n"]) * 0.9))
+    bars[-1] = last
+    opt_mock = {
+        "snapshots": {
+            "VRT261218C00150000": {"impliedVolatility": 0.65, "greeks": {"delta": 0.50}, "latestQuote": {"bs": 40, "as": 40}},
+            "VRT261218C00160000": {"impliedVolatility": 0.68, "greeks": {"delta": 0.25}, "latestQuote": {"bs": 30, "as": 30}},
+            "VRT261218P00140000": {"impliedVolatility": 0.60, "greeks": {"delta": -0.25}, "latestQuote": {"bs": 10, "as": 10}},
+        }
+    }
+    tac = analyze_symbol("VRT", bars, options_snapshot=opt_mock, mock=False)
+    codes = {n["code"] for n in tac.get("notices") or []}
+    checks["tactical_stealth_or_block_detected"] = bool({"STEALTH_ACCUMULATION", "BLOCK_FOOTPRINT_SURGE"} & codes)
+    checks["tactical_iv_spike_detected"] = "IV_EVENT_PRICING_SPIKE" in codes
+    checks["tactical_call_skew_detected"] = "CALL_SKEW_GAMMA_PRESSURE" in codes
+    observed["tactical_codes"] = sorted(codes)
+
+    # 2. Dual-factor residual alpha distinguishes genuine alpha from QQQ beta
+    qqq = mock_bars("QQQ", 60)
+    xlu = mock_bars("XLU", 60)
+    fac = dual_factor_alpha(bars, qqq, xlu, same_bench=False)
+    checks["dual_factor_alpha_computed"] = (
+        fac.get("resid_alpha_60d_ann_pct") is not None
+        and fac.get("beta_qqq_60d") is not None
+        and fac.get("info_ratio_60d") is not None
+    )
+    observed["dual_factor"] = fac
+
+    # 3. Empirical Alpha Archetype + SEC EDGAR verification (VRT strong vs TRAP weak)
+    cfg = load_simple_yaml(REPO / "agent_config.yaml")
+    arch_cfg = json.loads((REPO / "references/alpha_archetypes.json").read_text(encoding="utf-8"))
+    vrt_cand = screen_candidate({
+        "hypothesis_id": "eval-vrt",
+        "candidate_ticker": "VRT",
+        "sector_benchmark": "XLU",
+        "archetype_hint": "BOTTLENECK_CAPEX_COMPOUNDER",
+        "clues": [
+            {"url": "https://investor.tsmc.com/english/monthly-revenue/2026"},
+            {"url": "https://www.nber.org/rss/new.xml"},
+        ],
+    }, cfg, mock=True, limit=60)
+    vrt_cand["metrics"]["resid_alpha_60d_ann_pct"] = 14.5
+    vrt_cand["metrics"]["r2_vs_qqq_60d"] = 0.38
+    vrt_ver = verify_candidate(vrt_cand, arch_cfg, mock_edgar_facts("VRT"))
+
+    trap_cand = screen_candidate({
+        "hypothesis_id": "eval-trap",
+        "candidate_ticker": "TRAP",
+        "sector_benchmark": "QQQ",
+        "clues": [
+            {"url": "https://investor.tsmc.com/english/monthly-revenue/2026"},
+            {"url": "https://www.nber.org/rss/new.xml"},
+        ],
+    }, cfg, mock=True, limit=60)
+    trap_cand["metrics"]["resid_alpha_60d_ann_pct"] = -9.0
+    trap_ver = verify_candidate(trap_cand, arch_cfg, mock_edgar_facts("TRAP"))
+
+    checks["archetype_strong_match_verified"] = (
+        vrt_ver["deterministic_verdict"] == "STRONG_MATCH"
+        and vrt_ver["similarity_score"] >= 0.75
+        and vrt_ver["matched_count"] >= 4
+    )
+    checks["archetype_trap_rejected"] = (
+        trap_ver["deterministic_verdict"] == "WEAK_OR_FAIL"
+        and len(trap_ver["anti_patterns_triggered"]) >= 2
+    )
+    observed["vrt_verify"] = {
+        "archetype": vrt_ver["archetype_id"],
+        "similarity": vrt_ver["similarity_score"],
+        "verdict": vrt_ver["deterministic_verdict"],
+    }
+    observed["trap_verify"] = {
+        "verdict": trap_ver["deterministic_verdict"],
+        "anti_patterns": [a["id"] for a in trap_ver["anti_patterns_triggered"]],
+    }
+
+    # 4. Walk-forward backtest sanity
+    bt = run_walk_forward(REPO / "references/alpha_universe.json", mock=True, horizon=20, lookback=160)
+    checks["backtest_runs_with_metrics"] = (
+        bt["universe_sampled"] >= 10
+        and "hit_rate_pct" in bt
+        and "mean_beta_adj_alpha_pct" in bt
+    )
+    observed["backtest"] = {
+        "signals": bt["signals_triggered"],
+        "hit_rate_pct": bt["hit_rate_pct"],
+        "mean_beta_adj_alpha_pct": bt["mean_beta_adj_alpha_pct"],
+    }
+
+    return {"pass": all(checks.values()), "checks": checks, "observed": observed}
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run v4.1/v5.0 replay evaluation suite")
+    parser = argparse.ArgumentParser(description="Run v4.1/v5.0/v6.0 replay evaluation suite")
     parser.add_argument("--out", default="results/latest/eval_scorecard.json")
     parser.add_argument("--fixtures-dir", default=str(REPO / "evals/fixtures"))
     args = parser.parse_args()
@@ -561,13 +673,15 @@ def main() -> int:
         "failed": sum(1 for r in results if not r["pass"]),
     }
     guard = compiler_guard_tests(config)
+    v6_suite = alpha_v6_tests()
     scorecard = {
         "generated_utc": datetime.now(timezone.utc).isoformat(),
-        "framework": "MacroPulse Agent v5.1 replay eval + alpha + compiler guard",
+        "framework": "MacroPulse Agent v6.0 replay eval + alpha v6 + compiler guard",
         "summary": summary,
-        "pass": summary["failed"] == 0 and summary["total"] >= 3 and guard["pass"],
+        "pass": summary["failed"] == 0 and summary["total"] >= 3 and guard["pass"] and v6_suite["pass"],
         "fixtures": results,
         "compiler_guard": guard,
+        "alpha_v6": v6_suite,
     }
     out = Path(args.out)
     if not out.is_absolute():

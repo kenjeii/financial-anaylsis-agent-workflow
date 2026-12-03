@@ -1,0 +1,283 @@
+{
+  "version": "6.0.0",
+  "description": "Empirical Alpha Archetypes defining verifiable quantitative & SEC fundamental characteristics, historical anchor benchmarks, and failure anti-patterns.",
+  "archetypes": [
+    {
+      "archetype_id": "BOTTLENECK_CAPEX_COMPOUNDER",
+      "name": "Physical Bottleneck Capex Compounder",
+      "thesis_summary": "Supply-constrained physical infrastructure winners with accelerating revenue, expanding gross margins (pricing power), and positive idiosyncratic residual alpha independent of QQQ.",
+      "historical_anchors": [
+        {
+          "ticker": "VRT",
+          "inflection_window": "2023-Q2",
+          "observed_facts": "YoY revenue acceleration >+10pp, gross margin expansion >+250bps, backlog surge on liquid cooling/power scarcity, low initial QQQ beta (~0.75) before +300% run."
+        },
+        {
+          "ticker": "ETN",
+          "inflection_window": "2023-Q4",
+          "observed_facts": "Electrical Americas backlog hit record highs, segment margin +200bps YoY, sustained positive residual alpha vs XLI/QQQ."
+        },
+        {
+          "ticker": "PWR",
+          "inflection_window": "2023-Q1",
+          "observed_facts": "Grid interconnection backlog expansion + double-digit revenue growth with steady margin leverage."
+        }
+      ],
+      "characteristics": [
+        {
+          "id": "rev_yoy_growth",
+          "label": "YoY quarterly revenue growth >= 10%",
+          "source": "edgar",
+          "metric": "rev_yoy_pct",
+          "op": ">=",
+          "threshold": 10.0,
+          "weight": 1.0
+        },
+        {
+          "id": "rev_acceleration",
+          "label": "Revenue growth accelerating (delta >= +2pp QoQ YoY)",
+          "source": "edgar",
+          "metric": "rev_accel_pp",
+          "op": ">=",
+          "threshold": 2.0,
+          "weight": 1.0
+        },
+        {
+          "id": "gross_margin_expansion",
+          "label": "Gross margin expanding >= +80 bps YoY (pricing power proof)",
+          "source": "edgar",
+          "metric": "gross_margin_delta_bps",
+          "op": ">=",
+          "threshold": 80.0,
+          "weight": 1.2
+        },
+        {
+          "id": "idiosyncratic_alpha",
+          "label": "60D annualized residual alpha > +8% after stripping QQQ & sector beta",
+          "source": "screen",
+          "metric": "resid_alpha_60d_ann_pct",
+          "op": ">=",
+          "threshold": 8.0,
+          "weight": 1.2
+        },
+        {
+          "id": "low_qqq_disguise",
+          "label": "Not disguised QQQ beta (R2 vs QQQ < 0.65)",
+          "source": "screen",
+          "metric": "r2_vs_qqq_60d",
+          "op": "<=",
+          "threshold": 0.65,
+          "weight": 0.8
+        }
+      ]
+    },
+    {
+      "archetype_id": "MANDATE_TAILWIND_INFLECTION",
+      "name": "Mandate / Security / Policy Tailwind Inflection",
+      "thesis_summary": "Companies benefiting from binding regulatory/security mandates (e.g. CISA KEV, grid reliability, defense procurement) showing operating leverage and sector outperformance.",
+      "historical_anchors": [
+        {
+          "ticker": "CRWD",
+          "inflection_window": "2023-Q3",
+          "observed_facts": "30%+ revenue growth paired with +250bps operating margin inflection and strong relative strength vs IGV/QQQ."
+        },
+        {
+          "ticker": "AXON",
+          "inflection_window": "2023-Q2",
+          "observed_facts": "Recurring software/cloud backlog >25% YoY growth, gross margin expansion, and low correlation to Nasdaq beta."
+        }
+      ],
+      "characteristics": [
+        {
+          "id": "strong_top_line",
+          "label": "YoY quarterly revenue growth >= 15%",
+          "source": "edgar",
+          "metric": "rev_yoy_pct",
+          "op": ">=",
+          "threshold": 15.0,
+          "weight": 1.0
+        },
+        {
+          "id": "operating_leverage",
+          "label": "Operating margin expanding >= +100 bps YoY",
+          "source": "edgar",
+          "metric": "op_margin_delta_bps",
+          "op": ">=",
+          "threshold": 100.0,
+          "weight": 1.2
+        },
+        {
+          "id": "sector_rel_strength",
+          "label": "20D relative strength vs sector benchmark > +1.5%",
+          "source": "screen",
+          "metric": "rel_strength_20d_vs_benchmark",
+          "op": ">=",
+          "threshold": 1.5,
+          "weight": 1.0
+        },
+        {
+          "id": "info_ratio_quality",
+          "label": "60D residual Information Ratio >= 0.80",
+          "source": "screen",
+          "metric": "info_ratio_60d",
+          "op": ">=",
+          "threshold": 0.8,
+          "weight": 1.0
+        },
+        {
+          "id": "primary_catalyst_filings",
+          "label": "Recent SEC 8-K or Form 4 insider activity present (<=45d)",
+          "source": "edgar",
+          "metric": "recent_catalyst_count",
+          "op": ">=",
+          "threshold": 1,
+          "weight": 0.6
+        }
+      ]
+    },
+    {
+      "archetype_id": "TACTICAL_COIL_ACCUMULATION",
+      "name": "Tactical Volatility Coil & Institutional Accumulation",
+      "thesis_summary": "Pre-breakout microstructure setup: volatility contraction (VCP), stealth accumulation (high CLV + up/down volume > 1.25), institutional block size surge, and non-extended price.",
+      "historical_anchors": [
+        {
+          "ticker": "ANET",
+          "inflection_window": "2023-Q4",
+          "observed_facts": "Tight 5D/21D volatility contraction near 60D highs with rising up-volume/down-volume ratio and positive residual alpha ahead of earnings breakout."
+        }
+      ],
+      "characteristics": [
+        {
+          "id": "vol_compression",
+          "label": "Volatility compression (RV5/RV21 <= 0.80 or BB width rank <= 30%)",
+          "source": "tactical",
+          "metric": "vcp_coil_score",
+          "op": ">=",
+          "threshold": 0.5,
+          "weight": 1.2
+        },
+        {
+          "id": "accumulation_clv",
+          "label": "5D average Close Location Value (CLV) >= +0.15 (accumulation)",
+          "source": "tactical",
+          "metric": "clv_5d_avg",
+          "op": ">=",
+          "threshold": 0.15,
+          "weight": 1.0
+        },
+        {
+          "id": "up_down_volume",
+          "label": "20D up-volume / down-volume ratio >= 1.20",
+          "source": "tactical",
+          "metric": "up_down_vol_ratio_20d",
+          "op": ">=",
+          "threshold": 1.2,
+          "weight": 1.0
+        },
+        {
+          "id": "near_high_non_extended",
+          "label": "Within 10% of 60D high and < 15% above SMA20",
+          "source": "screen",
+          "metric": "pct_from_sma20",
+          "op": "<=",
+          "threshold": 15.0,
+          "weight": 0.8
+        },
+        {
+          "id": "positive_resid_alpha",
+          "label": "20D cumulative residual alpha > +1.0% vs QQQ + sector",
+          "source": "screen",
+          "metric": "resid_alpha_20d_pct",
+          "op": ">=",
+          "threshold": 1.0,
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "archetype_id": "CONTRARIAN_FUNDAMENTAL_TURNAROUND",
+      "name": "Contrarian Fundamental Inflection & Balance-Sheet Safety",
+      "thesis_summary": "Under-owned name turning margins positive with healthy cash/debt coverage, insider buying or Form 4 support, and low correlation to crowded Nasdaq beta.",
+      "historical_anchors": [
+        {
+          "ticker": "SOFI",
+          "inflection_window": "2024-Q3",
+          "observed_facts": "Operating margin turned structurally positive (+300bps YoY), revenue >20% YoY, outperformed KRE sector beta before rerating."
+        }
+      ],
+      "characteristics": [
+        {
+          "id": "margin_inflection",
+          "label": "Operating margin expanding >= +150 bps YoY",
+          "source": "edgar",
+          "metric": "op_margin_delta_bps",
+          "op": ">=",
+          "threshold": 150.0,
+          "weight": 1.2
+        },
+        {
+          "id": "rev_growth_positive",
+          "label": "YoY revenue growth >= 8%",
+          "source": "edgar",
+          "metric": "rev_yoy_pct",
+          "op": ">=",
+          "threshold": 8.0,
+          "weight": 0.8
+        },
+        {
+          "id": "balance_sheet_buffer",
+          "label": "Cash / Long-term debt >= 0.40 (or positive net cash)",
+          "source": "edgar",
+          "metric": "cash_to_debt",
+          "op": ">=",
+          "threshold": 0.4,
+          "weight": 1.0
+        },
+        {
+          "id": "low_qqq_corr",
+          "label": "20D correlation vs QQQ <= 0.75 (diversifying alpha)",
+          "source": "screen",
+          "metric": "corr_20d_vs_QQQ",
+          "op": "<=",
+          "threshold": 0.75,
+          "weight": 1.0
+        },
+        {
+          "id": "accumulation_flow",
+          "label": "20D up-volume / down-volume ratio >= 1.15",
+          "source": "tactical",
+          "metric": "up_down_vol_ratio_20d",
+          "op": ">=",
+          "threshold": 1.15,
+          "weight": 0.8
+        }
+      ]
+    }
+  ],
+  "anti_patterns": [
+    {
+      "id": "ANTI_NEGATIVE_RESID_ALPHA",
+      "label": "Negative 60D residual alpha despite headline narrative",
+      "source": "screen",
+      "metric": "resid_alpha_60d_ann_pct",
+      "op": "<",
+      "threshold": -5.0
+    },
+    {
+      "id": "ANTI_MARGIN_EROSION",
+      "label": "Gross margin compressing > 200 bps YoY (loss of pricing power)",
+      "source": "edgar",
+      "metric": "gross_margin_delta_bps",
+      "op": "<",
+      "threshold": -200.0
+    },
+    {
+      "id": "ANTI_SHARE_DILUTION",
+      "label": "Diluted share count expanding > 6% YoY",
+      "source": "edgar",
+      "metric": "share_dilution_yoy_pct",
+      "op": ">",
+      "threshold": 6.0
+    }
+  ]
+}

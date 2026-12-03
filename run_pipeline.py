@@ -27,7 +27,7 @@ from evals.run_eval import (  # noqa: E402
 
 STEPS = [
     "fetch_alpaca", "fetch_feeds", "collector", "schema", "engine",
-    "alpha_scout_a", "alpha_screen", "alpha_scout_b",
+    "alpha_universe_scan", "alpha_scout_a", "alpha_screen", "alpha_verify", "alpha_scout_b",
     "analyst", "voice", "verify", "validate_bc", "health", "export",
 ]
 
@@ -171,7 +171,9 @@ def main() -> int:
         "verify": state_dir / "verify_report.json",
         "health": state_dir / "run_health.json",
         "hypotheses": state_dir / "alpha_hypotheses.json",
+        "alpha_universe_scan": state_dir / "alpha_universe_scan.json",
         "alpha_report": state_dir / "alpha_screen_report.json",
+        "alpha_verify": state_dir / "alpha_verify_report.json",
         "watchlist": state_dir / "watchlist.jsonl",
         "a": out_dir / f"{args.date}.md",
         "b": out_dir / f"{args.date}-digest.md",
@@ -191,14 +193,23 @@ def main() -> int:
     step = "fetch_alpaca"
     if should_run(step):
         if args.skip_network or args.provider == "mock":
-            paths["alpaca"].write_text(json.dumps(make_alpaca(args.date), ensure_ascii=False, indent=2), encoding="utf-8")
+            mock_alp = make_alpaca(args.date)
+            mock_alp["mock"] = True
+            paths["alpaca"].write_text(json.dumps(mock_alp, ensure_ascii=False, indent=2), encoding="utf-8")
             # Fresh deterministic state prevents dedup from hiding mock signals.
             paths["state"].write_text(json.dumps(make_state(args.date, None), ensure_ascii=False, indent=2), encoding="utf-8")
             mark(cp, checkpoint_path, step, "done", "mock deterministic bars + fresh state")
         else:
-            proc = run([py, str(repo / "scripts/fetch_alpaca.py"), "--out", str(paths["alpaca"])])
+            alp_cmd = [
+                py, str(repo / "scripts/fetch_alpaca.py"),
+                "--out", str(paths["alpaca"]),
+                "--with-snapshots", "--with-options",
+            ]
+            if alpha_enabled:
+                alp_cmd += ["--include-universe", "--universe-file", str(repo / "references/alpha_universe.json")]
+            proc = run(alp_cmd)
             if proc.returncode == 0:
-                mark(cp, checkpoint_path, step, "done", "runtime credentials from environment")
+                mark(cp, checkpoint_path, step, "done", "runtime credentials + tactical snapshots/universe")
             else:
                 mark(cp, checkpoint_path, step, "FAILED", proc.stderr[:300])
                 return 1
@@ -210,7 +221,7 @@ def main() -> int:
     if should_run(step):
         cmd = [py, str(repo / "scripts/fetch_feeds.py"), "--out", str(paths["feeds"]),
                "--config", str(repo / "agent_config.yaml"), "--date", args.date]
-        if paths["ingest"].exists():
+        if paths["ingest"].exists() and args.provider != "mock":
             cmd += ["--base-ingest", str(paths["ingest"])]
         if args.skip_network:
             cmd.append("--skip-network")
@@ -280,7 +291,72 @@ def main() -> int:
         skipped.append(step)
     report = json.loads(paths["report"].read_text(encoding="utf-8"))
 
-    # --- v5.1 Alpha Scout: Phase A -> deterministic screen -> Phase B ---------
+    # --- v6.0 Alpha Scout: Universe Scan -> Phase A -> Screen -> Archetype/EDGAR Verify -> Phase B ---
+    def provider_is_mock() -> bool:
+        return args.provider == "mock" or args.skip_network
+
+    def run_universe_scan() -> bool:
+        cmd = [
+            py, str(repo / "scripts/alpha_screener.py"),
+            "--scan-universe", str(repo / "references/alpha_universe.json"),
+            "--universe-out", str(paths["alpha_universe_scan"]),
+            "--config", str(repo / "agent_config.yaml"),
+            "--state-dir", str(state_dir),
+            "--date", args.date,
+        ]
+        if paths["alpaca"].exists():
+            cmd += ["--alpaca", str(paths["alpaca"])]
+        if provider_is_mock():
+            cmd.append("--mock")
+        return run(cmd).returncode == 0
+
+    def _active_themes_from_causal_graph(primary_signals: list[dict]) -> list[dict]:
+        cg_path = repo / "references/causal_graph.json"
+        univ_path = repo / "references/alpha_universe.json"
+        if not cg_path.exists() or not univ_path.exists():
+            return []
+        cg = json.loads(cg_path.read_text(encoding="utf-8"))
+        univ = json.loads(univ_path.read_text(encoding="utf-8")).get("themes") or {}
+        ratios = (report.get("alpaca_analytics") or {}).get("ratios") or {}
+        indicators = report.get("indicators") or {}
+        text_blob = " ".join(
+            f"{s.get('title', '')} {s.get('mechanism', '')} {s.get('summary', '')}"
+            for s in primary_signals
+        ).lower()
+
+        scored_themes: list[tuple[int, dict]] = []
+        for rule in cg.get("theme_rules") or []:
+            t_id = str(rule.get("theme") or "")
+            t_meta = univ.get(t_id) or {}
+            hits = 0
+            reasons: list[str] = []
+            for kw in t_meta.get("signal_keywords") or []:
+                if str(kw).lower() in text_blob:
+                    hits += 1
+                    reasons.append(f"keyword:{kw}")
+            for rt in rule.get("ratio_triggers") or []:
+                r_obj = ratios.get(rt.get("id")) or {}
+                chg5 = r_obj.get("chg_5d_pct")
+                if chg5 is not None:
+                    if rt.get("condition") == "chg_5d_above" and float(chg5) >= float(rt.get("value", 0)):
+                        hits += 2
+                        reasons.append(str(rt.get("reason")))
+                    elif rt.get("condition") == "chg_5d_below" and float(chg5) <= float(rt.get("value", 0)):
+                        hits += 2
+                        reasons.append(str(rt.get("reason")))
+            for it in rule.get("indicator_triggers") or []:
+                ind = indicators.get(it.get("id")) or {}
+                if it.get("condition") == "zscore_above" and ind.get("zscore_60d") is not None and float(ind["zscore_60d"]) >= float(it.get("value", 0)):
+                    hits += 1
+                    reasons.append(str(it.get("reason")))
+                elif it.get("condition") == "value_above" and ind.get("latest_value") is not None and float(ind["latest_value"]) >= float(it.get("value", 0)):
+                    hits += 1
+                    reasons.append(str(it.get("reason")))
+            if hits > 0:
+                scored_themes.append((hits, {**rule, "theme": t_id, "reasons": reasons}))
+        scored_themes.sort(key=lambda x: x[0], reverse=True)
+        return [x[1] for x in scored_themes]
+
     def write_alpha_hypotheses() -> None:
         signals = list(report.get("new_signals") or []) + list(
             (report.get("horizon_analytics") or {}).get("new_horizon_signals") or []
@@ -293,21 +369,85 @@ def main() -> int:
                     and url and url not in seen_urls):
                 primary.append(s)
                 seen_urls.add(url)
+
+        min_clues = int((config.get("alpha_scout") or {}).get("min_clues", 2))
+        max_cands = int((config.get("alpha_scout") or {}).get("max_candidates_per_run", 2))
+        scan_top = []
+        if paths["alpha_universe_scan"].exists():
+            scan_data = json.loads(paths["alpha_universe_scan"].read_text(encoding="utf-8"))
+            scan_top = scan_data.get("top_candidates") or []
+
         hypotheses = []
-        if len(primary) >= 2:
-            clues = [{
-                "title": s.get("title", ""), "url": s.get("url", ""),
-                "source": s.get("source", ""),
-                "published_date": s.get("published_date", args.date),
-            } for s in primary[:2]]
-            hypotheses.append({
-                "hypothesis_id": "alpha-mock-01",
-                "clues": clues,
-                "mechanism": "Two independent primary signals converge on AI-infrastructure power and security demand",
-                "candidate_ticker": "GRID",
-                "sector_benchmark": "XLU",
-                "invalidation": "Primary signals lose confirmation or capex guidance is cut",
-            })
+        if len(primary) >= min_clues and scan_top:
+            active_themes = _active_themes_from_causal_graph(primary)
+            theme_map = {t["theme"]: t for t in active_themes}
+            # Prioritize top-ranked universe outliers belonging to causally triggered themes, then pure alpha outliers
+            ordered_outliers = [r for r in scan_top if r.get("theme") in theme_map] + [
+                r for r in scan_top if r.get("theme") not in theme_map
+            ]
+
+            if args.provider == "openai_compatible" and os.environ.get("LLM_API_KEY"):
+                prompt = (
+                    "You are Agent 04 Phase A. Return ONLY valid JSON list (0 to "
+                    f"{max_cands} objects) matching primary clues to top universe outliers. "
+                    "Each object: hypothesis_id, candidate_ticker, sector_benchmark, theme, archetype_hint, "
+                    "mechanism, invalidation, clue_indices (list of >=2 ints indexing clues).\n"
+                    "Clues: " + json.dumps([
+                        {"i": idx, "title": s.get("title"), "url": s.get("url"), "source": s.get("source")}
+                        for idx, s in enumerate(primary[:8])
+                    ], ensure_ascii=False)
+                    + "\nTop Universe Outliers: " + json.dumps(ordered_outliers[:8], ensure_ascii=False)
+                )
+                raw = strip_code_fence(call_llm(prompt) or "")
+                try:
+                    llm_items = json.loads(raw)
+                    if isinstance(llm_items, list):
+                        for k, item in enumerate(llm_items[:max_cands]):
+                            c_idxs = [i for i in (item.get("clue_indices") or []) if isinstance(i, int) and 0 <= i < len(primary)]
+                            chosen_clues = [primary[i] for i in c_idxs] if len(c_idxs) >= min_clues else primary[:min_clues]
+                            hypotheses.append({
+                                "hypothesis_id": item.get("hypothesis_id") or f"alpha-{args.date.replace('-', '')}-{k+1:02d}",
+                                "clues": [{
+                                    "title": s.get("title", ""), "url": s.get("url", ""),
+                                    "source": s.get("source", ""), "published_date": s.get("published_date", args.date),
+                                } for s in chosen_clues],
+                                "mechanism": str(item.get("mechanism") or ""),
+                                "candidate_ticker": str(item.get("candidate_ticker") or "").upper(),
+                                "sector_benchmark": str(item.get("sector_benchmark") or "QQQ").upper(),
+                                "theme": item.get("theme"),
+                                "archetype_hint": item.get("archetype_hint"),
+                                "invalidation": str(item.get("invalidation") or ""),
+                            })
+                except (json.JSONDecodeError, TypeError):
+                    hypotheses = []
+
+            if not hypotheses:
+                used_tickers = set()
+                for idx, row in enumerate(ordered_outliers):
+                    if len(hypotheses) >= max_cands:
+                        break
+                    tkr = str(row.get("ticker") or "").upper()
+                    if not tkr or tkr in used_tickers:
+                        continue
+                    used_tickers.add(tkr)
+                    t_id = str(row.get("theme") or "")
+                    rule = theme_map.get(t_id) or (active_themes[0] if active_themes else {})
+                    clues = [{
+                        "title": s.get("title", ""), "url": s.get("url", ""),
+                        "source": s.get("source", ""),
+                        "published_date": s.get("published_date", args.date),
+                    } for s in primary[:min_clues]]
+                    hypotheses.append({
+                        "hypothesis_id": f"alpha-{args.date.replace('-', '')}-{len(hypotheses)+1:02d}",
+                        "clues": clues,
+                        "theme": t_id,
+                        "archetype_hint": rule.get("preferred_archetype") or "BOTTLENECK_CAPEX_COMPOUNDER",
+                        "mechanism": rule.get("mechanism_template") or f"Universe outlier {tkr} exhibits positive residual alpha & tactical accumulation aligned with primary clues",
+                        "candidate_ticker": tkr,
+                        "sector_benchmark": str(row.get("sector_benchmark") or "QQQ").upper(),
+                        "invalidation": rule.get("invalidation_template") or "Residual alpha turns negative or primary clues lose confirmation",
+                    })
+
         paths["hypotheses"].write_text(
             json.dumps({"date": args.date, "hypotheses": hypotheses}, ensure_ascii=False, indent=2),
             encoding="utf-8",
@@ -319,73 +459,158 @@ def main() -> int:
                "--out", str(paths["alpha_report"]),
                "--config", str(repo / "agent_config.yaml"),
                "--state-dir", str(state_dir), "--date", args.date]
-        if args.skip_network or args.provider == "mock":
+        if paths["alpaca"].exists():
+            cmd += ["--alpaca", str(paths["alpaca"])]
+        if provider_is_mock():
             cmd.append("--mock")
         if log_watchlist:
             cmd.append("--log-watchlist")
         proc = run(cmd)
         return proc.returncode == 0
 
+    def run_alpha_verifier() -> bool:
+        cmd = [
+            py, str(repo / "scripts/alpha_verifier.py"),
+            "--screen-report", str(paths["alpha_report"]),
+            "--archetypes", str(repo / "references/alpha_archetypes.json"),
+            "--cache-dir", str(state_dir / "edgar_cache"),
+            "--out", str(paths["alpha_verify"]),
+        ]
+        if provider_is_mock():
+            cmd.append("--mock")
+        return run(cmd).returncode == 0
+
     def phase_b_alpha() -> None:
         data = json.loads(paths["hypotheses"].read_text(encoding="utf-8"))
         screen = json.loads(paths["alpha_report"].read_text(encoding="utf-8"))
+        verify = json.loads(paths["alpha_verify"].read_text(encoding="utf-8")) if paths["alpha_verify"].exists() else {}
         by_id = {str(c.get("hypothesis_id")): c for c in screen.get("candidates") or []}
+        v_by_id = {str(c.get("hypothesis_id")): c for c in verify.get("candidates") or []}
+
         for hyp in data.get("hypotheses") or []:
-            cand = by_id.get(str(hyp.get("hypothesis_id")))
-            status = str(cand.get("status") if cand else "REJECT").upper()
-            verdict = (
-                "REJECT" if status == "REJECT"
-                else "WATCH_HIGH" if status == "PASS"
-                else "WATCH_RADAR"
+            hid = str(hyp.get("hypothesis_id"))
+            cand = by_id.get(hid) or {}
+            ver = v_by_id.get(hid) or {}
+            status = str(cand.get("status") or "REJECT").upper()
+            det_v = str(ver.get("deterministic_verdict") or "PARTIAL_MATCH").upper()
+
+            if status == "REJECT" or det_v == "WEAK_OR_FAIL":
+                verdict = "REJECT"
+            elif status == "PASS" and det_v == "STRONG_MATCH":
+                verdict = "WATCH_HIGH"
+            else:
+                verdict = "WATCH_RADAR"
+
+            edgar = ver.get("edgar_facts") or {}
+            rev_yoy = edgar.get("rev_yoy_pct")
+            gm_bps = edgar.get("gross_margin_delta_bps")
+            proof_urls = ver.get("primary_proof_urls") or [c.get("url") for c in (hyp.get("clues") or []) if c.get("url")]
+            bear_default = (
+                f"Flags={cand.get('flags') or ['none']}; "
+                f"Mismatched={len(ver.get('mismatched_characteristics') or [])}; "
+                f"AntiPatterns={len(ver.get('anti_patterns_triggered') or [])}"
             )
-            clues = hyp.get("clues") or []
+            rev_summary = (
+                f"SEC XBRL ({edgar.get('data_source')}): RevYoY={rev_yoy}%, "
+                f"GM_delta={gm_bps}bps, OpMargin={edgar.get('op_margin_pct')}%"
+                if rev_yoy is not None else "EDGAR_UNAVAILABLE"
+            )
+            if args.provider == "openai_compatible" and os.environ.get("LLM_API_KEY") and verdict != "REJECT":
+                prompt = (
+                    "Write JSON {revenue_materiality, bear_case} for this candidate grounded ONLY in these facts: "
+                    + json.dumps({"hypothesis": hyp, "verify": ver}, ensure_ascii=False)[:6000]
+                )
+                raw = strip_code_fence(call_llm(prompt) or "")
+                try:
+                    parsed = json.loads(raw)
+                    if isinstance(parsed, dict):
+                        rev_summary = str(parsed.get("revenue_materiality") or rev_summary)
+                        bear_default = str(parsed.get("bear_case") or bear_default)
+                except (json.JSONDecodeError, TypeError):
+                    pass
+
             hyp["verdict"] = verdict
             hyp["verification"] = {
-                "revenue_materiality": "PRIMARY_PENDING" if provider_is_mock() else "OPEN_LLM_VERIFY",
-                "proof_url": clues[0].get("url") if clues else "",
-                "bear_case": "Screen flags and macro vetoes dominate; no unverified revenue claim asserted",
+                "archetype_id": ver.get("archetype_id"),
+                "similarity_score": ver.get("similarity_score"),
+                "revenue_materiality": rev_summary,
+                "proof_url": proof_urls[0] if proof_urls else "",
+                "bear_case": bear_default,
             }
         paths["hypotheses"].write_text(
             json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
         )
 
-    def provider_is_mock() -> bool:
-        return args.provider == "mock" or args.skip_network
-
     def alpha_section_text() -> str:
         if not alpha_enabled or not paths["alpha_report"].exists():
             return "今日無符合多線索收斂的候選標的。"
         screen = json.loads(paths["alpha_report"].read_text(encoding="utf-8"))
+        verify = json.loads(paths["alpha_verify"].read_text(encoding="utf-8")) if paths["alpha_verify"].exists() else {}
+        v_by_id = {str(c.get("hypothesis_id")): c for c in verify.get("candidates") or []}
         lines = []
         for c in screen.get("candidates") or []:
             if str(c.get("status", "")).upper() == "REJECT" or str(c.get("verdict", "")).upper() == "REJECT":
                 continue
-            urls = [u for u in (c.get("clue_urls") or []) if u][:2]
+            v = v_by_id.get(str(c.get("hypothesis_id"))) or {}
+            if str(v.get("deterministic_verdict", "")).upper() == "WEAK_OR_FAIL":
+                continue
+            urls = [u for u in (v.get("primary_proof_urls") or c.get("clue_urls") or []) if u][:3]
             if len(urls) < 2:
                 continue
             verdict = str(c.get("verdict") or ("WATCH_HIGH" if c.get("status") == "PASS" else "WATCH_RADAR"))
             flags = c.get("flags") or []
             flag_text = ", ".join(flags) if flags else "無"
+            arch_id = v.get("archetype_id") or c.get("archetype_id") or "N/A"
+            sim = v.get("similarity_score")
+            mc = v.get("matched_count", 0)
+            tc = v.get("total_characteristics", 0)
+            matched_labels = "; ".join(
+                f"{m.get('id')}={m.get('observed')}" for m in (v.get("matched_characteristics") or [])[:3]
+            ) or "待補充"
+            ra = v.get("residual_alpha") or {}
+            tac = v.get("tactical") or {}
             lines.append(
-                f"- {c.get('ticker')}（{c.get('hypothesis_id')}）{verdict}；"
-                f"一手線索 {urls[0]} 與 {urls[1]}；擁擠旗標 {flag_text}。"
+                f"- **{c.get('ticker')}**（{c.get('hypothesis_id')}）`{verdict}`｜原型 `{arch_id}` 相似度 `{sim}`（{mc}/{tc} 項特徵命中：{matched_labels}）；"
+                f"殘差 Alpha 20D `{ra.get('resid_alpha_20d_pct')}%`（Beta_QQQ `{ra.get('beta_qqq_60d')}`、IR `{ra.get('info_ratio_60d')}`）；"
+                f"微結構 `{tac.get('foresee_bias')}`（RVOL `{tac.get('rvol_20d')}x`、VCP `{tac.get('vcp_coil_score')}`）；"
+                f"一手線索與 SEC 證明 {urls[0]} 與 {urls[1]}；擁擠旗標 {flag_text}。"
             )
         return "\n".join(lines) if lines else "今日無符合多線索收斂的候選標的。"
 
     if alpha_enabled:
+        step = "alpha_universe_scan"
+        if should_run(step):
+            if run_universe_scan():
+                mark(cp, checkpoint_path, step, "done", "thematic supply-chain universe scan")
+            else:
+                mark(cp, checkpoint_path, step, "FAILED", "universe scan failed")
+                return 1
+        else:
+            skipped.append(step)
+
         step = "alpha_scout_a"
         if should_run(step):
             write_alpha_hypotheses()
-            mark(cp, checkpoint_path, step, "done", "two-clue convergence gate")
+            mark(cp, checkpoint_path, step, "done", "causal graph + two-clue convergence")
         else:
             skipped.append(step)
 
         step = "alpha_screen"
         if should_run(step):
             if run_alpha_screener(log_watchlist=False):
-                mark(cp, checkpoint_path, step, "done", "deterministic screen")
+                mark(cp, checkpoint_path, step, "done", "residual alpha + tactical screen")
             else:
                 mark(cp, checkpoint_path, step, "FAILED", "alpha_screener.py failed")
+                return 1
+        else:
+            skipped.append(step)
+
+        step = "alpha_verify"
+        if should_run(step):
+            if run_alpha_verifier():
+                mark(cp, checkpoint_path, step, "done", "SEC EDGAR + archetype similarity proof")
+            else:
+                mark(cp, checkpoint_path, step, "FAILED", "alpha_verifier.py failed")
                 return 1
         else:
             skipped.append(step)
@@ -401,7 +626,7 @@ def main() -> int:
         else:
             skipped.append(step)
     else:
-        for step in ("alpha_scout_a", "alpha_screen", "alpha_scout_b"):
+        for step in ("alpha_universe_scan", "alpha_scout_a", "alpha_screen", "alpha_verify", "alpha_scout_b"):
             mark(cp, checkpoint_path, step, "SKIPPED", "alpha_scout disabled")
 
     def write_analyst() -> None:
@@ -410,13 +635,24 @@ def main() -> int:
         section8 = ("今日無結構性世界脈絡變動，維持既定長期主軸與機率基準。"
                     if not report.get("horizon_analytics", {}).get("daily_section8_triggered")
                     else "Fixture structural inflection logged.")
+        tactical_ew = ((report.get("alpaca_analytics") or {}).get("tactical_radar") or {}).get("early_warnings") or []
+        tactical_lines = (
+            "\n".join(f"- **微結構預警 {w.get('symbol')}**（`{w.get('code')}` / `{w.get('foresee_bias')}`）：{w.get('detail')}"
+                      for w in tactical_ew[:5])
+            if tactical_ew else "- 今日持倉微結構／量能／IV 無異常預警。"
+        )
         a_text = A_TEMPLATE.format(
             date=args.date, regime=regime, confidence=confidence,
             section8=section8, alpha_section=alpha_section_text(),
-        )
+        ).replace("- See report alpaca_analytics.", f"- See report alpaca_analytics.\n{tactical_lines}")
         if args.provider == "openai_compatible":
-            prompt = ("Write Deliverable A in Traditional Chinese from this report JSON. "
-                      "Only use numbers present in the report. " + json.dumps(report, ensure_ascii=False)[:12000])
+            alpha_ctx = {}
+            if alpha_enabled and paths["alpha_verify"].exists():
+                alpha_ctx = json.loads(paths["alpha_verify"].read_text(encoding="utf-8"))
+            prompt = ("Write Deliverable A in Traditional Chinese from this report JSON and alpha_verify JSON. "
+                      "Only use numbers present in the JSONs. Include Section 2 tactical early warnings and Section 9 verified archetype matches.\n"
+                      + json.dumps(report, ensure_ascii=False)[:10000]
+                      + "\nALPHA_VERIFY:\n" + json.dumps(alpha_ctx, ensure_ascii=False)[:4000])
             text = strip_code_fence(call_llm(prompt) or "")
             if text:
                 a_text = text
@@ -471,6 +707,8 @@ def main() -> int:
             cmd += ["--brief-d", str(paths["d"])]
         if alpha_enabled and paths["alpha_report"].exists():
             cmd += ["--alpha-report", str(paths["alpha_report"])]
+        if alpha_enabled and paths["alpha_verify"].exists():
+            cmd += ["--alpha-verify", str(paths["alpha_verify"])]
         proc = run(cmd)
         verify_data = json.loads(proc.stdout) if proc.stdout.strip() else {"passed": False, "errors": [proc.stderr]}
         if verify_data.get("passed"):
@@ -561,7 +799,7 @@ def main() -> int:
             return str(path)
 
     summary = {
-        "pipeline": "MacroPulse Agent v5.1",
+        "pipeline": "MacroPulse Agent v6.0",
         "mode": args.mode, "date": args.date, "provider": args.provider,
         "skip_network": args.skip_network, "dry_run": args.dry_run,
         "alpha_enabled": alpha_enabled,

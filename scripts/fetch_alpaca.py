@@ -85,36 +85,98 @@ def fetch_stock_bars(
 ) -> tuple[dict[str, list[dict[str, Any]]], list[str]]:
     bars_by_sym: dict[str, list[dict[str, Any]]] = {s: [] for s in symbols}
     errors: list[str] = []
-    page_token: str | None = None
 
-    while True:
-        params: dict[str, Any] = {
-            "symbols": ",".join(symbols),
-            "timeframe": "1Day",
-            "start": start_iso,
-            "end": end_iso,
-            "limit": 10000,
-            "adjustment": "all",
-            "feed": "sip",
-            "sort": "asc",
-        }
-        if page_token:
-            params["page_token"] = page_token
-        url = f"{DATA_BASE_URL}/v2/stocks/bars?{urllib.parse.urlencode(params)}"
-        try:
-            payload = _http_get_json(url, headers)
-        except Exception as exc:
-            errors.append(f"stocks_bars_error: {exc}")
-            break
+    # Batch in chunks of 50 symbols so URL length stays well below limits.
+    for i in range(0, len(symbols), 50):
+        chunk = symbols[i: i + 50]
+        page_token: str | None = None
+        while True:
+            params: dict[str, Any] = {
+                "symbols": ",".join(chunk),
+                "timeframe": "1Day",
+                "start": start_iso,
+                "end": end_iso,
+                "limit": 10000,
+                "adjustment": "all",
+                "feed": "sip",
+                "sort": "asc",
+            }
+            if page_token:
+                params["page_token"] = page_token
+            url = f"{DATA_BASE_URL}/v2/stocks/bars?{urllib.parse.urlencode(params)}"
+            try:
+                payload = _http_get_json(url, headers)
+            except Exception as exc:
+                errors.append(f"stocks_bars_error: {exc}")
+                break
 
-        for sym, rows in (payload.get("bars") or {}).items():
-            bars_by_sym.setdefault(sym, []).extend(rows)
+            for sym, rows in (payload.get("bars") or {}).items():
+                bars_by_sym.setdefault(sym, []).extend(rows)
 
-        page_token = payload.get("next_page_token")
-        if not page_token:
-            break
+            page_token = payload.get("next_page_token")
+            if not page_token:
+                break
 
     return bars_by_sym, errors
+
+
+def fetch_stock_snapshots(
+    symbols: list[str],
+    headers: dict[str, str],
+) -> tuple[dict[str, Any], list[str]]:
+    snaps: dict[str, Any] = {}
+    errors: list[str] = []
+    for i in range(0, len(symbols), 50):
+        chunk = symbols[i: i + 50]
+        params = {"symbols": ",".join(chunk), "feed": "sip"}
+        url = f"{DATA_BASE_URL}/v2/stocks/snapshots?{urllib.parse.urlencode(params)}"
+        try:
+            payload = _http_get_json(url, headers)
+            if isinstance(payload, dict):
+                snaps.update(payload)
+        except Exception as exc:  # noqa: BLE001 - optional tactical enrichment
+            errors.append(f"snapshots_warning: {exc}")
+    return snaps, errors
+
+
+def fetch_options_snapshots(
+    symbols: list[str],
+    headers: dict[str, str],
+    limit: int = 80,
+) -> tuple[dict[str, Any], list[str]]:
+    out: dict[str, Any] = {}
+    notes: list[str] = []
+    for sym in symbols:
+        if "/" in sym:
+            continue
+        params = {"feed": "indicative", "limit": limit}
+        url = f"{DATA_BASE_URL}/v1beta1/options/snapshots/{urllib.parse.quote(sym, safe='')}?{urllib.parse.urlencode(params)}"
+        try:
+            payload = _http_get_json(url, headers, timeout=15)
+            if isinstance(payload, dict) and payload.get("snapshots"):
+                out[sym] = payload
+        except Exception as exc:  # noqa: BLE001 - options entitlement varies by tier
+            notes.append(f"options_{sym}_fallback: {type(exc).__name__}")
+    return out, notes
+
+
+def _load_universe_symbols(path: Path | None) -> list[str]:
+    if not path or not path.exists():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        themes = data.get("themes") if isinstance(data, dict) else {}
+        seen: set[str] = set()
+        out: list[str] = []
+        for theme in (themes or {}).values():
+            for sym in (theme.get("tickers") or []):
+                s = str(sym).upper().strip()
+                if s and s not in seen:
+                    seen.add(s)
+                    out.append(s)
+        return out
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def fetch_crypto_bars(
@@ -206,6 +268,10 @@ def main() -> None:
     )
     parser.add_argument("--lookback-days", type=int, default=120)
     parser.add_argument("--news-days", type=int, default=4)
+    parser.add_argument("--with-snapshots", action="store_true", help="Fetch SIP stock snapshots for bid/ask & latest quotes")
+    parser.add_argument("--with-options", action="store_true", help="Fetch indicative options snapshots for IV/skew radar")
+    parser.add_argument("--include-universe", action="store_true", help="Fetch batched bars for alpha_universe.json")
+    parser.add_argument("--universe-file", type=Path, default=Path(__file__).resolve().parents[1] / "references" / "alpha_universe.json")
     args = parser.parse_args()
 
     api_key = os.environ.get("APCA_API_KEY_ID", "").strip()
@@ -226,6 +292,9 @@ def main() -> None:
             "status": "SKIPPED_NO_CREDENTIALS",
             "errors": ["APCA_API_KEY_ID or APCA_API_SECRET_KEY not set in environment"],
             "stock_bars": {},
+            "universe_bars": {},
+            "stock_snapshots": {},
+            "options_snapshots": {},
             "crypto_bars": {},
             "news": [],
         }
@@ -234,6 +303,19 @@ def main() -> None:
         stock_bars, err_s = fetch_stock_bars(STOCK_SYMBOLS, start_bars_iso, end_iso, headers)
         crypto_bars, err_c = fetch_crypto_bars(CRYPTO_SYMBOLS, start_bars_iso, end_iso, headers)
         news, err_n = fetch_news(NEWS_SYMBOLS, start_news_iso, end_iso, headers)
+        universe_bars: dict[str, list[dict[str, Any]]] = {}
+        if args.include_universe:
+            extra_syms = [s for s in _load_universe_symbols(args.universe_file) if s not in stock_bars]
+            if extra_syms:
+                universe_bars, _ = fetch_stock_bars(extra_syms, start_bars_iso, end_iso, headers)
+        stock_snaps: dict[str, Any] = {}
+        if args.with_snapshots:
+            stock_snaps, _ = fetch_stock_snapshots(STOCK_SYMBOLS, headers)
+        opt_snaps: dict[str, Any] = {}
+        opt_notes: list[str] = []
+        if args.with_options:
+            opt_targets = ["QQQ", "NVDA", "CIBR", "SOFI", "GLD", "IBIT", "TSM", "SMH", "GRID"]
+            opt_snaps, opt_notes = fetch_options_snapshots(opt_targets, headers)
         all_errors = err_s + err_c + err_n
         has_bars = any(stock_bars.values()) or any(crypto_bars.values())
         status = "OK" if not all_errors else ("PARTIAL" if has_bars else "ERROR")
@@ -244,7 +326,11 @@ def main() -> None:
             "adjustment": "all",
             "status": status,
             "errors": all_errors,
+            "options_notes": opt_notes,
             "stock_bars": stock_bars,
+            "universe_bars": universe_bars,
+            "stock_snapshots": stock_snaps,
+            "options_snapshots": opt_snaps,
             "crypto_bars": crypto_bars,
             "news": news,
         }

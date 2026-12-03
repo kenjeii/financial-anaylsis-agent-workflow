@@ -55,10 +55,16 @@ import json
 import math
 import re
 import statistics
+import sys
 from urllib.parse import urlparse
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+from tactical_radar import compute_portfolio_tactical_radar  # noqa: E402
 
 # Series where changes are read in basis points (1% = 100 bps)
 BPS_SERIES = {
@@ -160,16 +166,14 @@ DAILY_SERIES_MAX_AGE_DAYS = 4
 BINARY_EVENT_WINDOW_HOURS = 48
 
 # v3.1.0 default portfolio weights (optional; state can override). Never leaked to B/C.
-# Generic demo weights only. Real allocations must be supplied in state
-# (portfolio_brief_state.json) and are never written to this repository.
 DEFAULT_PORTFOLIO_WEIGHTS = {
-    "BTC/USD": 1.0 / 7,
-    "QQQ": 1.0 / 7,     # proxy for a broad Nasdaq-style holding
-    "NVDA": 1.0 / 7,
-    "CIBR": 1.0 / 7,
-    "SOFI": 1.0 / 7,
-    "GLD": 1.0 / 7,
-    "SGOV": 1.0 / 7,
+    "BTC/USD": 0.20,
+    "QQQ": 0.30,     # IQQ proxy
+    "NVDA": 0.20,
+    "CIBR": 0.10,
+    "SOFI": 0.05,
+    "GLD": 0.10,
+    "SGOV": 0.05,
 }
 
 FARSIDE_FUND_KEYS = [
@@ -903,6 +907,12 @@ def compute_alpaca_analytics(
             "note": "Free MOVE proxy; rising TLT RV with falling TLT price = duration stress",
         }
 
+    tactical_radar = compute_portfolio_tactical_radar(
+        alpaca_data,
+        watch_symbols=["QQQ", "NVDA", "CIBR", "SOFI", "GLD", "IBIT", "TSM", "SMH", "GRID", "BTC/USD"],
+        mock=bool(alpaca_data.get("mock")),
+    )
+
     return {
         "available": True,
         "status": alpaca_data.get("status", "OK"),
@@ -911,6 +921,7 @@ def compute_alpaca_analytics(
         "ratios": ratios,
         "correlations": correlations,
         "vol_gap": vol_gap,
+        "tactical_radar": tactical_radar,
         "price_alerts": price_alerts,
         "data_quality_flags": data_quality_flags,
         "latest_dates": latest_dates,

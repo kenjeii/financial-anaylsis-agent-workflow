@@ -1,0 +1,81 @@
+{
+  "version": "6.0.0",
+  "description": "Causal transmission graph mapping primary macro indicators, cross-asset divergences, and primary news clues to supply-chain themes and falsification rules.",
+  "theme_rules": [
+    {
+      "theme": "AI_POWER_GRID",
+      "preferred_archetype": "BOTTLENECK_CAPEX_COMPOUNDER",
+      "indicator_triggers": [
+        {"id": "WPU1174", "condition": "zscore_above", "value": 0.5, "reason": "Electrical equipment PPI elevated"},
+        {"id": "PCOPPUSDM", "condition": "pct_1m_above", "value": 2.0, "reason": "Copper industrial demand rising"}
+      ],
+      "ratio_triggers": [
+        {"id": "CPER_GLD", "condition": "chg_5d_above", "value": 1.0, "reason": "Copper outperforming gold"}
+      ],
+      "mechanism_template": "Primary bottleneck evidence on grid equipment pricing and AI power demand transmits into electrical switchgear, EPC contractors, and baseload generation",
+      "invalidation_template": "Electrical equipment PPI/backlog decelerates or hyperscaler capex guidance is cut"
+    },
+    {
+      "theme": "CYBER_ZERO_TRUST",
+      "preferred_archetype": "MANDATE_TAILWIND_INFLECTION",
+      "indicator_triggers": [],
+      "ratio_triggers": [
+        {"id": "CIBR_IGV", "condition": "chg_5d_above", "value": 1.0, "reason": "Cybersecurity outperforming broad software beta"}
+      ],
+      "mechanism_template": "Actively exploited vulnerabilities and binding remediation mandates drive non-discretionary security spend and operating leverage",
+      "invalidation_template": "Security relative strength vs IGV turns negative and enterprise renewal/RPO growth slows"
+    },
+    {
+      "theme": "SEMIS_PACKAGING_OPTICS",
+      "preferred_archetype": "BOTTLENECK_CAPEX_COMPOUNDER",
+      "indicator_triggers": [],
+      "ratio_triggers": [
+        {"id": "SMH_IGV", "condition": "chg_5d_above", "value": 1.5, "reason": "Hardware/semis leading software"}
+      ],
+      "mechanism_template": "Leading-edge foundry/AI compute capacity demand pulls through advanced packaging, optical interconnects, and process-control bottlenecks",
+      "invalidation_template": "Foundry monthly revenue growth decelerates or gross margins compress >150bps YoY"
+    },
+    {
+      "theme": "CLOUD_DATA_INFRA",
+      "preferred_archetype": "TACTICAL_COIL_ACCUMULATION",
+      "indicator_triggers": [],
+      "ratio_triggers": [
+        {"id": "SMH_IGV", "condition": "chg_5d_below", "value": -1.5, "reason": "Software rotating ahead of semiconductors"}
+      ],
+      "mechanism_template": "Capital rotation from crowded hardware into consumption-driven data infrastructure and enterprise AI deployment",
+      "invalidation_template": "IGV loses relative strength vs SMH and net retention/RPO growth misses"
+    },
+    {
+      "theme": "DEFENSE_DRONE_AUTONOMY",
+      "preferred_archetype": "MANDATE_TAILWIND_INFLECTION",
+      "indicator_triggers": [],
+      "ratio_triggers": [],
+      "mechanism_template": "Geopolitical procurement urgency and autonomous/space systems contracts expand multi-year defense backlog",
+      "invalidation_template": "Contract awards stall or DoD budget ceiling cuts reduce backlog conversion"
+    },
+    {
+      "theme": "FINTECH_CREDIT_RAILS",
+      "preferred_archetype": "CONTRARIAN_FUNDAMENTAL_TURNAROUND",
+      "indicator_triggers": [
+        {"id": "T10Y2Y", "condition": "value_above", "value": 0.35, "reason": "Steeper curve aids net interest spread"}
+      ],
+      "ratio_triggers": [
+        {"id": "SOFI_KRE", "condition": "chg_5d_above", "value": 2.0, "reason": "Fintech rails outperforming regional bank beta"}
+      ],
+      "mechanism_template": "Benign credit spreads and capital-markets velocity enable operating-leverage inflections in digital financial rails",
+      "invalidation_template": "HY credit spread breaks above 4.0% or consumer credit delinquency accelerates"
+    },
+    {
+      "theme": "METALS_INDUSTRIAL_RESHORING",
+      "preferred_archetype": "BOTTLENECK_CAPEX_COMPOUNDER",
+      "indicator_triggers": [
+        {"id": "PCOPPUSDM", "condition": "pct_1m_above", "value": 1.5, "reason": "Copper prices rising"}
+      ],
+      "ratio_triggers": [
+        {"id": "CPER_GLD", "condition": "chg_5d_above", "value": 0.5, "reason": "Industrial metals outperforming safe haven"}
+      ],
+      "mechanism_template": "Supply-constrained electrification metals and US industrial capex drive pricing power and asset utilization",
+      "invalidation_template": "Copper/Gold ratio breaks down and global PMI/freight volume contracts"
+    }
+  ]
+}

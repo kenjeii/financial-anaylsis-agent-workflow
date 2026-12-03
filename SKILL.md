@@ -1,11 +1,11 @@
 ---
 name: portfolio-macro-intel
-version: 5.1.0
+version: 6.0.0
 agent_created: true
-description: "Code-First Agent Runtime for MacroPulse Agent v5.1: deterministic feed fetching, four context-isolated roles including clue-driven Alpha Scout, a Grounding Compiler for A/D/Section 9, graded watchlist, self-repair loop, executable DAG runner, AI-readable run_health.json, replay evals, and GitHub CI. Trigger on: summarize our info, portfolio brief, macro briefing, horizon brief, 世界局勢簡報, alpha watchlist, health check, run pipeline, /portfolio-macro-intel."
+description: "Code-First Agent Runtime for MacroPulse Agent v6.0: deterministic feed fetching, Alpaca SIP + options/IV + universe bars, tactical volume/IV microstructure early-warning radar, SEC EDGAR XBRL + 8-K/Form 4 verification, Empirical Alpha Archetype similarity proof, dual-factor residual alpha screening, Grounding Compiler for A/D/Section 9, graded watchlist with MFE/MAE, walk-forward backtest, self-repair loop, and GitHub CI."
 ---
 
-# MacroPulse Agent v5.0 — Code-First Runtime Dispatcher
+# MacroPulse Agent v6.0 — Code-First Runtime Dispatcher
 
 First principle: **deterministic work belongs in Python; only open-ended retrieval, causal reasoning and writing belong to the LLM.** This file dispatches; domain rules live in isolated agent specs and reference docs. Never bypass a gate.
 
@@ -30,9 +30,11 @@ python3 run_pipeline.py --mode horizon --provider openai_compatible --publish-re
 | Market data | `scripts/fetch_alpaca.py` | Alpaca Free API, runtime env credentials | `alpaca_latest.json` |
 | Collector | `agents/01_collector.md` | config, source hygiene, feed skeleton, Alpaca | `latest_ingest.json` |
 | Compute | `scripts/diff_and_state.py` | validated ingest + prior state | `report_last_run.json`, state/ledgers |
-| Alpha A | `agents/04_alpha_scout.md` | verified report signals + `alpha_scout` config | `alpha_hypotheses.json` (≥2 clues) |
-| Alpha screen | `scripts/alpha_screener.py` | hypotheses + SIP bars | `alpha_screen_report.json`, `watchlist.jsonl` |
-| Alpha B | `agents/04_alpha_scout.md` | screen report + primary second-hop searches | verdicts (`WATCH_HIGH`/`WATCH_RADAR`/`REJECT`) |
+| Alpha Scan | `scripts/alpha_screener.py --scan-universe` | `references/alpha_universe.json` + Alpaca SIP | `alpha_universe_scan.json` (residual alpha + tactical coil) |
+| Alpha A | `agents/04_alpha_scout.md` | verified signals + `causal_graph.json` + scan | `alpha_hypotheses.json` (≥2 clues) |
+| Alpha screen | `scripts/alpha_screener.py` | hypotheses + SIP bars | `alpha_screen_report.json` (dual-factor OLS + tactical) |
+| Alpha verify | `scripts/alpha_verifier.py` + `fetch_edgar.py` | screen report + SEC EDGAR + `alpha_archetypes.json` | `alpha_verify_report.json` (characteristic match proof) |
+| Alpha B | `agents/04_alpha_scout.md` | verify report + primary second-hop searches | verdicts (`WATCH_HIGH`/`WATCH_RADAR`/`REJECT`) + `watchlist.jsonl` |
 | Analyze | `agents/02_analyst.md` | report, macro physics, world horizon, experiences | `{date}.md` incl. Section 9, `{date}-horizon.md` |
 | Translate | `agents/03_voice.md` | `bc_angle`, style guide, profile/privacy | `{date}-digest.md`, `{date}-x.md` |
 | Compile | `scripts/verify_deliverables.py` | report, ingest, A/D | `verify_report.json` |

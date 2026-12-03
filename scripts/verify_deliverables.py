@@ -64,10 +64,11 @@ def _walk_strings(value, out: list[str]) -> None:
             _walk_strings(v, out)
 
 
-def collect_allowed_urls(report: dict, ingest: dict) -> set[str]:
+def collect_allowed_urls(*docs: dict | None) -> set[str]:
     strings: list[str] = []
-    _walk_strings(report, strings)
-    _walk_strings(ingest, strings)
+    for doc in docs:
+        if doc is not None:
+            _walk_strings(doc, strings)
     urls = set()
     for s in strings:
         for m in re.finditer(r"https?://[^\s\"'<>)\]]+", s):
@@ -184,8 +185,13 @@ def check_grounding(text: str, corpus: str, label: str, errors: list) -> None:
         errors.append(f"{label}: numeric claim not grounded in report/ingest: {norm}")
 
 
-def check_alpha_section(a_text: str, alpha_data: dict, errors: list) -> None:
-    """v5.1: Section 9 tickers must be screened, multi-source and flag-honest."""
+def check_alpha_section(
+    a_text: str,
+    alpha_data: dict,
+    errors: list,
+    alpha_verify: dict | None = None,
+) -> None:
+    """v5.1/v6.0: Section 9 tickers must be screened, archetype-verified, multi-source & flag-honest."""
     if A_ALPHA_HEADING not in a_text:
         errors.append("A: missing required Section 9 Dynamic Watchlist Candidates")
         return
@@ -194,6 +200,10 @@ def check_alpha_section(a_text: str, alpha_data: dict, errors: list) -> None:
         return
     candidates = alpha_data.get("candidates") if isinstance(alpha_data, dict) else []
     by_ticker = {str(c.get("ticker", "")).upper(): c for c in candidates or []}
+    verify_by_ticker = {
+        str(c.get("ticker", "")).upper(): c
+        for c in ((alpha_verify or {}).get("candidates") or [])
+    }
     section_urls = extract_urls(section)
     if len(section_urls) < 2:
         errors.append("A Section 9: fewer than 2 primary URLs cited")
@@ -214,6 +224,13 @@ def check_alpha_section(a_text: str, alpha_data: dict, errors: list) -> None:
         for flag in c.get("flags") or []:
             if flag not in section:
                 errors.append(f"A Section 9: {ticker} has {flag} but the flag is not disclosed")
+        v = verify_by_ticker.get(ticker)
+        if v:
+            if str(v.get("deterministic_verdict", "")).upper() == "WEAK_OR_FAIL":
+                errors.append(f"A Section 9: {ticker} failed archetype fact verification (WEAK_OR_FAIL)")
+            arch_id = str(v.get("archetype_id") or "")
+            if arch_id and arch_id not in section:
+                errors.append(f"A Section 9: {ticker} missing verified archetype_id '{arch_id}'")
 
 
 def main() -> int:
@@ -223,18 +240,34 @@ def main() -> int:
     parser.add_argument("--brief-a", required=True)
     parser.add_argument("--brief-d")
     parser.add_argument("--alpha-report", help="v5.1: alpha_screen_report.json to validate Section 9")
+    parser.add_argument("--alpha-verify", help="v6.0: alpha_verify_report.json for archetype fact verification")
     parser.add_argument("--out", default="verify_report.json")
     args = parser.parse_args()
 
     report = json.loads(Path(args.report).read_text(encoding="utf-8"))
     ingest = json.loads(Path(args.ingest).read_text(encoding="utf-8"))
+    alpha_data = (
+        json.loads(Path(args.alpha_report).read_text(encoding="utf-8"))
+        if args.alpha_report and Path(args.alpha_report).exists()
+        else None
+    )
+    alpha_verify = (
+        json.loads(Path(args.alpha_verify).read_text(encoding="utf-8"))
+        if args.alpha_verify and Path(args.alpha_verify).exists()
+        else None
+    )
     a_text = Path(args.brief_a).read_text(encoding="utf-8")
     d_text = Path(args.brief_d).read_text(encoding="utf-8") if args.brief_d and Path(args.brief_d).exists() else None
 
     errors: list[str] = []
     warnings: list[str] = []
-    allowed = collect_allowed_urls(report, ingest)
-    corpus = json.dumps(report, ensure_ascii=False) + "\n" + json.dumps(ingest, ensure_ascii=False)
+    allowed = collect_allowed_urls(report, ingest, alpha_data, alpha_verify)
+    corpus_parts = [json.dumps(report, ensure_ascii=False), json.dumps(ingest, ensure_ascii=False)]
+    if alpha_data is not None:
+        corpus_parts.append(json.dumps(alpha_data, ensure_ascii=False))
+    if alpha_verify is not None:
+        corpus_parts.append(json.dumps(alpha_verify, ensure_ascii=False))
+    corpus = "\n".join(corpus_parts)
 
     check_urls(a_text, allowed, "A", errors, warnings)
     if d_text:
@@ -245,8 +278,8 @@ def main() -> int:
     check_grounding(a_text, corpus, "A", errors)
     if d_text:
         check_grounding(d_text, corpus, "D", errors)
-    if args.alpha_report and Path(args.alpha_report).exists():
-        check_alpha_section(a_text, json.loads(Path(args.alpha_report).read_text(encoding="utf-8")), errors)
+    if alpha_data is not None:
+        check_alpha_section(a_text, alpha_data, errors, alpha_verify=alpha_verify)
 
     result = {
         "generated_utc": datetime.now(timezone.utc).isoformat(),

@@ -1,324 +1,168 @@
-# MacroPulse Agent — Quantitative Macro, Cross-Asset & World-Horizon Workflow
+# portfolio-macro-intel — 專案流程（v6.0.0）
 
-A primary-source-gated autonomous workflow that turns macro regime data, cross-asset price action, AI/tech signals, and falsifiable world-horizon forecasts into four decision-ready deliverables in Traditional Chinese.
+v6.0 全面升級為 **Tactical Microstructure + Fact-Verified Alpha Engine**：
+- **短線量能／IV／微結構預警雷達（`scripts/tactical_radar.py`）**：利用 Alpaca SIP bars（含交易筆數 `n`）、SIP snapshots（買賣價差）與 Indicative Options Snapshots（ATM IV、IV−RV 溢價、25D Put/Call Skew、Call/Put 量比），自動偵測 `BREAKOUT_COIL_WITH_ACCUMULATION`、`STEALTH_ACCUMULATION`、`BLOCK_FOOTPRINT_SURGE`、`IV_EVENT_PRICING_SPIKE`、`CALL_SKEW_GAMMA_PRESSURE`、`DISTRIBUTION_CHURN_WARNING`，在行情發動前於 Section 2 與 Section 9 發出預警。
+- **Supply-Chain Universe + 因果圖譜發現（`references/alpha_universe.json`、`references/causal_graph.json`）**：以 7 大主題供應鏈（電網電力、先進封裝與光通訊、資安零信任、國防自主、金融信貸軌、金屬工業回流、雲端數據）進行全市場掃描。
+- **雙因子殘差 Alpha 拆解（`scripts/alpha_screener.py`）**：對 `QQQ` 與產業基準做雙因子 OLS 回歸，分離真正個股超額報酬（`resid_alpha_20d_pct`、`info_ratio_60d`、`beta_qqq_60d`），杜絕偽裝成 Alpha 的大盤 Beta；觀察名單帳本升級追蹤 Beta 調整後 Alpha 與 MFE／MAE。
+- **SEC EDGAR 一手財報與原型特徵實證引擎（`scripts/fetch_edgar.py`、`scripts/alpha_verifier.py`、`references/alpha_archetypes.json`）**：直接抓取 SEC XBRL（營收加速、毛利率／營益率擴張、現金負債比、稀釋率）與近期 8-K／Form 4 公告，與歷史 Alpha 原型特徵庫進行定量比對，輸出「原型具有 X/Y 特徵，目標標的符合 k/n 項＋一手 SEC 連結」的可驗證證明。
+- **滾動樣本外回測（`evals/backtest_archetypes.py`）**：跨主題驗證殘差 Alpha 與微結構蓄勢規則之 T+20 勝率、MFE／MAE 與期望值。
 
-![Python 3](https://img.shields.io/badge/python-3.11%2B-blue)
-![Zero external dependencies](https://img.shields.io/badge/dependencies-stdlib--only-green)
-![Alpaca Free API](https://img.shields.io/badge/Alpaca-Free%20API-purple)
-![Version](https://img.shields.io/badge/version-v5.1.0-orange)
-![4-Agent Architecture](https://img.shields.io/badge/agents-Collector%20%E2%86%92%20Alpha%20Scout%20%E2%86%92%20Analyst%20%E2%86%92%20Voice-blueviolet)
-![Code-First Runtime](https://img.shields.io/badge/runtime-Code--First%20%2B%20Grounding%20Compiler-blue)
-![CI](https://github.com/kenjeii/financial-anaylsis-agent-workflow/actions/workflows/ci.yml/badge.svg)
+v5.1 新增 Clue-Driven Alpha Discovery：`agents/04_alpha_scout.md` 要求 ≥2 個獨立一手線索，`scripts/alpha_screener.py` 用 60D SIP bars 檢查拥挤／beta／流動性並維護 `watchlist.jsonl`，Deliverable A Section 9 由 Grounding Compiler 驗證，永不流入 B/C，也不覆蓋每日否決。
+v5.0 把確定性抓取、格式校驗、數值核對與規則把關全部下沉到零外部依賴 Python：`fetch_feeds.py` 並發抓固定一手源、`verify_deliverables.py` 當 Grounding Compiler 檢查 A/D、`run_pipeline.py` 提供單一 CLI（checkpoint／self-repair／mock／API provider），並由 GitHub Actions 自動把关。v4.1 的 `Collector → Analyst → Voice` 角色隔離、`agent_config.yaml`、`run_health.json`、`evals/` 與 `results/` 全部保留；`fetch_alpaca.py` 與 `diff_and_state.py` 的指令介面保持不變。
 
-v5.1 keeps the v5.0 code-first runtime and adds **clue-driven alpha discovery**: two independent primary clues → deterministic price/beta/crowding screen → adversarial primary verification → graded watchlist. LLMs only do open-web retrieval, causal reasoning and writing, under a Grounding Compiler that now also validates Section 9. The whole DAG is executable via `run_pipeline.py` and guarded by GitHub Actions. No credentials, personal state, decision history, forecast history, or unsanitized briefs are committed.
+這個資料夾保留 **pipeline 實際會讀寫的檔案**，並於 v3.3.0 完成兩項核心升級：
+1. **一手資訊源衛生閘門（Primary-Source Hygiene Gate）**：檢索層強制英文一手查詢＋引擎層自動攔截中文財經／科技／幣圈二手轉載網域，未知網域強制降級並標註 `待一手確認`。
+2. **世界局勢、未來預測與科技×經濟×社會脈絡 Workflow（World Horizon）**：新增四大結構支柱、Metaculus／Polymarket／NBER／BIS 一手源、Deliverable A **Section 8**（每日結構變動精簡版）、Deliverable D（每週／按需深度簡報 `{YYYY-MM-DD}-horizon.md`）與貝葉斯預測帳本 `forecast_log.jsonl`。
 
 ---
 
-## Architecture
+## 目錄角色
 
-### End-to-end data and execution pipeline
-
-```mermaid
-flowchart LR
-  subgraph ACQ["Acquisition — online"]
-    P1["Primary feeds<br/>FRED · Farside · Fed · CISA<br/>TSMC · HN · HF · DefiLlama<br/>Metaculus · Polymarket · NBER · BIS"]
-    P2["Alpaca Free API<br/>fetch_alpaca.py<br/>feed=sip · adjustment=all"]
-  end
-
-  subgraph ING["Ingest contract"]
-    I1["latest_ingest.json<br/>fred_csvs · btc_etf_flows<br/>candidate_signals · horizon_signals<br/>forecast_market_snapshots<br/>structured_canaries · alpaca_data"]
-  end
-
-  subgraph ENG["Offline engine — diff_and_state.py"]
-    E1["Source hygiene gate<br/>TIER_1 / TIER_2 allow<br/>TIER_3 block · unknown cap 8"]
-    E2["Quantitative core<br/>spreads on common dates<br/>Z-scores · RV · correlations<br/>regime matrix · vetoes"]
-    E3["Cross-asset and book risk<br/>divergences · portfolio diagnostics<br/>event risk · decision grades"]
-    E4["Horizon analytics<br/>4 pillars · probability deltas<br/>Section 8 trigger"]
-  end
-
-  subgraph OUT["Deliverables"]
-    A["A · Portfolio brief<br/>date.md"]
-    B["B · Reader digest<br/>date-digest.md"]
-    C["C · X post<br/>date-x.md"]
-    D["D · World horizon brief<br/>date-horizon.md"]
-  end
-
-  subgraph LED["Validation and ledgers"]
-    V["validate-bc<br/>humanizer · anti-parroting"]
-    L1["decision_log.jsonl<br/>T+5 / T+10 / T+20 · MAE"]
-    L2["forecast_log.jsonl<br/>Bayesian probability history"]
-  end
-
-  P1 --> I1
-  P2 --> I1
-  I1 --> E1
-  E1 --> E2
-  E2 --> E3
-  E3 --> E4
-  E4 --> A
-  E4 --> D
-  A --> B
-  B --> C
-  B --> V
-  V --> L1
-  D --> L2
 ```
-
-### v5.0 Code-First runtime and compiler gates
-
-```mermaid
-flowchart TB
-  R["run_pipeline.py<br/>CLI · checkpoint · self-repair x2"]
-
-  subgraph DET["Deterministic Python — zero dependencies"]
-    FA["fetch_alpaca.py<br/>bars + news"]
-    FF["fetch_feeds.py<br/>ThreadPoolExecutor<br/>FRED · Farside · Fed · CISA<br/>HN · HF · DefiLlama · Metaculus<br/>Polymarket · NBER · BIS"]
-    SC["schemas/ingest_schema.py<br/>boundary gate"]
-    DS["diff_and_state.py<br/>offline quant core"]
-    ALPHA["alpha_screener.py<br/>60D SIP bars · crowding flags<br/>watchlist.jsonl"]
-    VC["verify_deliverables.py<br/>Grounding Compiler<br/>numbers · URLs · veto · STALE · Section 9"]
-    BC["--validate-bc"]
-    HC["health_check.py<br/>run_health.json"]
-    EV["evals/run_eval.py<br/>replay + compiler guard"]
-    EX["export_results.py<br/>sanitizer + results/"]
-  end
-
-  subgraph LLM["Isolated LLM roles"]
-    CO["01_collector.md<br/>English open-web enrichment only"]
-    AS["04_alpha_scout.md<br/>2 clues → screen → verify"]
-    AN["02_analyst.md<br/>A + D from report"]
-    VO["03_voice.md<br/>B + C from bc_angle"]
-  end
-
-  CI[".github/workflows/ci.yml<br/>compile · eval · smoke · secret scan"]
-
-  R --> FA
-  R --> FF
-  FF --> CO
-  FA --> CO
-  CO --> SC
-  SC --> DS
-  DS --> AS
-  AS --> ALPHA
-  ALPHA --> AN
-  DS --> AN
-  DS --> VO
-  AN --> VC
-  VC -- "errors x2" --> AN
-  VO --> BC
-  BC -- "errors x2" --> VO
-  VC --> HC
-  BC --> HC
-  DS --> HC
-  ALPHA --> HC
-  FF -- "feed_errors" --> HC
-  HC --> EX
-  EV --> EX
-  R --> CI
-```
-
-### Module and directory map
-
-```mermaid
-flowchart TB
-  S["SKILL.md<br/>v5.1 dispatcher · DAG · hard gates"]
-
-  subgraph SRC["scripts + runtime"]
-    RP["run_pipeline.py<br/>DAG · checkpoint · self-repair"]
-    F["fetch_alpaca.py<br/>bars + news · env credentials"]
-    FF["fetch_feeds.py<br/>concurrent primary feeds"]
-    D["diff_and_state.py<br/>offline quant core · validator"]
-    AS["alpha_screener.py<br/>crowding gate · watchlist"]
-    VC["verify_deliverables.py<br/>Grounding Compiler"]
-    HC["health_check.py<br/>run_health.json"]
-    EX["export_results.py<br/>sanitized results/"]
-  end
-
-  subgraph REF["references"]
-    R1["EXPERIENCES.md<br/>mistake checklist"]
-    R2["source_hygiene.md<br/>English-first search · tier rules"]
-    R3["world_horizon.md<br/>pillars · forecast matrix · ledger"]
-    R4["macro_physics.md<br/>bond physics · credit lens"]
-    R5["bc_style_guide.md<br/>reader voice · banned phrasing"]
-  end
-
-  subgraph DOC["docs"]
-    W["WORKFLOW.md<br/>run order · file contracts"]
-    H["index.html<br/>GitHub Pages showcase"]
-  end
-
-  subgraph ST["state — local only, never committed"]
-    S1["alpaca_latest.json"]
-    S2["latest_ingest.json"]
-    S3["portfolio_brief_state.json"]
-    S4["decision_log.jsonl"]
-    S5["forecast_log.jsonl"]
-    S6["watchlist.jsonl"]
-  end
-
-  S --> RP
-  RP --> F
-  RP --> FF
-  F --> S1
-  FF --> S2
-  S1 --> S2
-  S2 --> D
-  D --> S3
-  D --> S4
-  D --> S5
-  D --> AS
-  AS --> S6
-  AS --> VC
-  VC --> HC
-  HC --> EX
-  S --> R1
-  S --> R2
-  S --> R3
-  S --> R4
-  S --> R5
-  S --> W
-  S --> H
+project_flow/
+├── SKILL.md                     # v4.1.0 薄調度層（詳細規則移到 agents/）
+├── agent_config.yaml            # v4.1 客製化：語氣、來源政策、Horizon 支柱、隱私遮罩
+├── agents/
+│   ├── 01_collector.md          # 僅讀 config/source_hygiene/alpaca，只產出 validate 過的 ingest
+│   ├── 02_analyst.md            # 僅讀 report/macro/world/EXPERIENCES，產出 A/D
+│   └── 03_voice.md              # 僅讀 bc_angle + style guide + profile，產出 B/C
+├── schemas/
+│   └── ingest_schema.py         # Step 4 前綴邊界檢查 + 共用極簡 YAML reader
+├── evals/
+│   ├── run_eval.py              # schema → engine → health → B/C validator 重播評測
+│   └── fixtures/*.json          # normal_day / stale_and_provisional / horizon_inflection_10pp
+├── results/
+│   └── README.md                # 外部 AI 檢驗指南（公開版本由 export_results.py 填充）
+├── scripts/
+│   ├── fetch_alpaca.py          # Step 1：Alpaca 23 檔股票 + BTC/USD + news；憑證只用環境變數
+│   ├── diff_and_state.py        # Step 4–5：離線運算、一手源網域閘門、Horizon 機率差、B/C validator、雙帳本
+│   ├── health_check.py          # v4.1/v5：產出 run_health.json，納入 verify_report 與 feed_errors
+│   ├── export_results.py        # v4.1：去識別化後同步 results/{date}/ 與 results/latest/
+│   ├── fetch_feeds.py           # v5.0：並發抓取固定一手源 + feed_errors
+│   ├── verify_deliverables.py   # v5.0/v5.1：Grounding Compiler，檢查 A/D/Section 9
+│   ├── alpha_screener.py        # v5.1：60D SIP 拥挤/beta 閘門 + watchlist.jsonl
+│   └── secret_scan.py           # v5.0：憑證／PII 掃描，供 CI 與本機驗證
+├── run_pipeline.py              # v5.0：單一 CLI 編排器（checkpoint、self-repair、mock/API）
+├── references/
+│   ├── EXPERIENCES.md           # 必讀：過去犯過的錯與檢查清單（含 v3.3 規則 #43–#46）
+│   ├── source_hygiene.md        # 必讀（v3.3 新增）：英文一手檢索規則、三級來源分層與二手站黑名單
+│   ├── world_horizon.md         # 必讀（v3.3 新增）：四大結構支柱、預測基準率、雙節奏模式與預測帳本
+│   ├── macro_physics.md         # 必讀：債市方向護欄、信貸三支柱、HBM/電網 canary
+│   └── bc_style_guide.md        # 必讀：B/C 高情緒第一人稱語氣與禁用語
+├── data/
+│   ├── state/
+│   │   ├── alpaca_latest.json        # Step 1 產出：最新 bars / news
+│   │   ├── latest_ingest.json        # Step 2–3 產出：FRED + Farside + signals + horizon + alpaca_data
+│   │   ├── portfolio_brief_state.json # 跨日狀態（含 seen_horizon_signals、tracked_forecasts）
+│   │   ├── decision_log.jsonl        # 每日投資裁決帳本（T+5/10/20、MAE、veto attribution）
+│   │   └── forecast_log.jsonl        # 新增（v3.3）：長期世界預測帳本（貝葉斯機率歷史與證偽條件）
+│   └── briefs/
+│       ├── {YYYY-MM-DD}.md           # Deliverable A：深度持倉簡報（含 Section 8 每日結構變動）
+│       ├── {YYYY-MM-DD}-digest.md    # Deliverable B：散戶文章
+│       ├── {YYYY-MM-DD}-x.md         # Deliverable C：X 貼文
+│       └── {YYYY-MM-DD}-horizon.md   # Deliverable D（每週／按需）：世界局勢與未來脈絡深度簡報
+└── README.md                    # 本檔
 ```
 
 ---
 
-## Deliverables
+## 資料流（由左到右）
 
-| Deliverable | File | Trigger | Format | Purpose |
-| :--- | :--- | :--- | :--- | :--- |
-| **A — Portfolio Brief** | `{YYYY-MM-DD}.md` | Daily | Full brief with 9 sections | Macro regime, veto gates, trigger distances, cross-asset divergences, portfolio risk, conditional playbooks, structural horizon delta, Section 9 Dynamic Watchlist |
-| **B — Reader Digest** | `{YYYY-MM-DD}-digest.md` | Daily | 380–700 chars | Single-battlefield market story for general readers; first person, high emotion, no portfolio leakage |
-| **C — X Post** | `{YYYY-MM-DD}-x.md` | Daily | 110–210 chars, hard cap 280 | High-engagement post routed by `bc_angle` |
-| **D — World Horizon Brief** | `{YYYY-MM-DD}-horizon.md` | Weekly or on demand | Deep brief | Four-pillar world scan, cross-pillar transmission, falsifiable 6–12M / 1–3Y / 3–5Y forecast matrix, long-horizon portfolio lens |
-
-Section 8 of Deliverable A expands only on a structural inflection or a forecast probability shift of at least 10 percentage points; otherwise it prints a one-line no-change statement.
+```
+WebFetch / English WebSearch          Alpaca Free API
+(FRED, Farside, Fed, CISA, TSMC,     (fetch_alpaca.py, 環境變數憑證)
+ HN, HF, DefiLlama,                           │
+ Metaculus, Polymarket, NBER, BIS)            │
+            │                                 │
+            └───────────┬─────────────────────┘
+                        ▼
+              latest_ingest.json
+              (fred_csvs, btc_etf_flows,
+               candidate_signals,
+               horizon_signals,
+               forecast_market_snapshots,
+               structured_canaries,
+               alpaca_data)
+                        │
+                        ▼
+     ┌──── diff_and_state.py (offline, v3.3) ────┐
+     │ Source Hygiene Gate (Tier 1/2 vs Blocked) │
+     │ derived spreads / Z-scores / RV           │
+     │ regime_matrix + axis_scores + vetoes      │
+     │ divergences / portfolio_diagnostics       │
+     │ horizon_analytics + prob_shifts (>=10pp)  │
+     │ bc_angle / decision_log_grades            │
+     └──────────────────┬────────────────────────┘
+                        ▼
+   A: {date}.md (含 Sec 8)  |  B: {date}-digest.md  |  C: {date}-x.md
+   D (每週/按需): {date}-horizon.md
+                        │
+                        ▼
+   --validate-bc → --log-decision → --log-forecast
+```
 
 ---
 
-## Engineering highlights
-
-- **Strict acquisition versus computation split.** All primary feeds and market data are acquired online; one offline script performs every diff, Z-score, correlation, volatility measure, regime score, veto check, and state update. The engine makes zero network calls.
-- **Primary-source hygiene gate.** English-first WebSearch with `site:` targeting. Tier 1 official/primary and Tier 2 wire/research domains pass; 40+ Chinese secondary aggregators and localized CJK portal subdomains are rejected; unknown domains are capped at 8 points and marked `待一手確認`. `source_hygiene_report.primary_share_pct` should stay at or above 70 percent, otherwise `SOURCE_HYGIENE_WARNING` fires.
-- **Common-date spreads.** `SOFR − IORB`, implied breakeven, funds-upper gap, and `CCC − HY` are computed on the latest shared FRED date, never on mismatched prints. Non-fresh spreads quote their own date.
-- **Portfolio risk diagnostics.** Diversification ratio, effective beta, and marginal risk contribution expose a correlated book even when every ticker passes its own rule. Weights and MRC never reach Deliverable B or C.
-- **Empirical ledgers.** `decision_log.jsonl` grades verdicts at T+5, T+10, and T+20 with MAE and veto attribution. `forecast_log.jsonl` stores one idempotent record per `forecast_id` with probability history and delta in percentage points, enabling Bayesian revision instead of rewriting history.
-- **Freshness gates and provisional isolation.** Stale series stay in the dashboard only. A Farside row with a blank total or column-sum mismatch is `PROVISIONAL` and cannot drive action thresholds.
-- **Code-first acquisition.** `fetch_feeds.py` concurrently fetches all fixed-format primary sources with the Python standard library; failures are recorded in `feed_errors` instead of silently poisoning reports.
-- **Grounding Compiler.** `verify_deliverables.py` checks A/D numeric claims, URLs, active veto consistency, STALE isolation and required sections; failures are returned to the Analyst for up to two repair rounds.
-- **Executable runtime.** `run_pipeline.py` runs the full DAG with checkpoint resume, `mock` / `openai_compatible` providers, `--dry-run`, `--skip-network` and optional result publishing.
-- **Clue-driven alpha discovery.** `agents/04_alpha_scout.md` requires ≥2 independent primary clues; `alpha_screener.py` applies deterministic 60D crowding/beta/liquidity flags; the graded `watchlist.jsonl` is measured at T+20/T+60. Section 9 is compiler-checked and never reaches B/C.
-- **CI as a quality gate.** GitHub Actions compiles every Python file, replays fixtures plus alpha/compiler-violation tests, smoke-tests the mock pipeline and scans tracked files for secrets/PII (`--tracked-only`) on every push and PR, so ignored runtime artifacts never create false positives.
-
----
-
-## Quick start
-
-Requirements: Python 3.11+ and an Alpaca Free API key. The two scripts use only the Python standard library.
+## 每天／每週怎麼跑
 
 ```bash
-git clone https://github.com/kenjeii/financial-anaylsis-agent-workflow.git
-cd financial-anaylsis-agent-workflow
-export APCA_API_KEY_ID="your-key-id"
-export APCA_API_SECRET_KEY="your-secret-key"
+# Step 1  抓 Alpaca（需要 APCA_API_KEY_ID / APCA_API_SECRET_KEY 環境變數）
+python3 scripts/fetch_alpaca.py --out data/state/alpaca_latest.json
 
-# Step 1: market data
-python3 scripts/fetch_alpaca.py --out alpaca_latest.json
+# Step 2–3  用 WebFetch / 英文 WebSearch 抓一手資料（含 Metaculus / Polymarket / NBER / BIS），
+#           組出 data/state/latest_ingest.json（包含 candidate_signals、horizon_signals、
+#           forecast_market_snapshots）並合併 alpaca_latest.json
 
-# Steps 2–3: acquire primary feeds with WebFetch and English WebSearch,
-# then assemble latest_ingest.json with fred_csvs, btc_etf_flows,
-# candidate_signals, horizon_signals, forecast_market_snapshots,
-# structured_canaries, and alpaca_data.
-
-# Step 4: offline computation
+# Step 4  離線運算（自動執行一手源網域閘門與 Horizon 機率變動計算）
 python3 scripts/diff_and_state.py \
-  --ingest latest_ingest.json \
-  --state portfolio_brief_state.json > report.json
-```
+  --ingest data/state/latest_ingest.json \
+  --state data/state/portfolio_brief_state.json \
+  > data/state/report_last_run.json
 
-### Daily commands
-
-```bash
-# Validate reader copy after the mandatory Humanizer pass
+# Step 5a 寫 A/B/C（每週或按需再寫 D），Humanizer Pass 後驗證 B/C
 python3 scripts/diff_and_state.py --validate-bc \
-  --state portfolio_brief_state.json \
-  --file-b brief-digest.md --file-c brief-x.md
+  --state data/state/portfolio_brief_state.json \
+  --file-b data/briefs/2026-12-02-digest.md \
+  --file-c data/briefs/2026-12-02-x.md
 
-# Upsert today's decision verdict
+# Step 5b 記錄每日裁決到決策帳本
 python3 scripts/diff_and_state.py \
-  --ingest latest_ingest.json \
-  --state portfolio_brief_state.json \
-  --log-decision --verdict "..." --thesis "..." --invalidation "..."
-```
+  --ingest data/state/latest_ingest.json \
+  --state data/state/portfolio_brief_state.json \
+  --log-decision --verdict "一句話裁決" \
+  --thesis "核心論點" --invalidation "失效條件"
 
-### Weekly or on-demand commands
-
-```bash
-# Write Deliverable D via the `horizon brief` / `世界局勢簡報` trigger,
-# then upsert each falsifiable forecast into the Bayesian ledger
+# Step 5c（當 Section 8 或 Deliverable D 有新增／修正預測時）寫入長期預測帳本
 python3 scripts/diff_and_state.py \
-  --ingest latest_ingest.json \
-  --state portfolio_brief_state.json \
+  --ingest data/state/latest_ingest.json \
+  --state data/state/portfolio_brief_state.json \
   --log-forecast \
   --forecast-id "ai-power-grid-2027" \
   --pillar "TECH_SUBSTRATE" \
   --horizon "1-3Y" \
-  --claim "..." \
+  --claim "美國主要資料中心電網互連排隊中位數在 2027 年底前仍高於 4 年" \
   --prob 65 \
-  --base-rate-source "..." \
-  --signposts "..." \
-  --invalidation "..."
-```
+  --base-rate-source "LBNL Queued Up / Metaculus" \
+  --signposts "PJM/ERCOT 容量拍賣續創新高" \
+  --invalidation "聯邦審批改革使排隊中位數連續兩年回落至 3 年以下"
 
-### One-command v5.0 runtime
-
-```bash
-# Offline end-to-end smoke test (no credentials, no network)
-python3 run_pipeline.py --mode daily --provider mock --skip-network
-# Add --skip-alpha to disable the optional Alpha Scout stage
-
-# Live run with LLM roles (reads LLM_API_KEY / LLM_BASE_URL / LLM_MODEL from env)
-python3 run_pipeline.py --mode daily --provider openai_compatible --publish-results
-python3 run_pipeline.py --mode horizon --provider openai_compatible --publish-results
-```
-
-See [`docs/WORKFLOW.md`](docs/WORKFLOW.md) for run order, file contracts, and hard gates.
-
----
-
-## Results & AI Audit（產出與外部 AI 檢驗區）
-
-Every run now publishes a structured, sanitized evidence chain. Paste this repo URL to any independent AI and ask it to check `results/latest/run_health.json` against the deliverables.
-
-| Artifact | Direct link | Purpose |
-| :--- | :--- | :--- |
-| AI health file | [`results/latest/run_health.json`](results/latest/run_health.json) | `HEALTHY` / `DEGRADED` / `SILENT_FAILURE_DETECTED`, explicit silent-failure codes, per-check observations, auditor hints |
-| Replay scorecard | [`results/latest/eval_scorecard.json`](results/latest/eval_scorecard.json) | Schema → engine invariants → alpha convergence → health → B/C validator across four fixtures |
-| Manifest | [`results/latest/audit_manifest.json`](results/latest/audit_manifest.json) | Generation time, git commit, config version, checksums, sanitizer actions |
-| Deliverable A | [`results/latest/deliverable_a.md`](results/latest/deliverable_a.md) | Full macro / cross-asset / portfolio brief (privacy lines redacted) |
-| Deliverable B | [`results/latest/deliverable_b.md`](results/latest/deliverable_b.md) | Reader digest |
-| Deliverable C | [`results/latest/deliverable_c.md`](results/latest/deliverable_c.md) | X post |
-| Deliverable D | [`results/latest/deliverable_d_horizon.md`](results/latest/deliverable_d_horizon.md) | World Horizon brief, when generated |
-| Auditor guide | [`results/README.md`](results/README.md) | Read order, cross-check table, flag interpretation, reproduction commands |
-
-The health file is designed to catch failures that prose hides: a stale `SOFR − IORB` spread quoted as today's move, a `PROVISIONAL` Farside row driving BTC thresholds, empty horizon feeds, a blocked Chinese secondary source, a missing ledger entry, or a failed reader-copy validator. Flags are disclosed, never silently removed.
-
-Run locally with:
-
-```bash
+# v5.0 新增：確定性抓取、Grounding Compiler、單一編排器與公開檢驗區
+python3 scripts/fetch_feeds.py --out data/state/feed_skeleton.json --config agent_config.yaml
+python3 schemas/ingest_schema.py --ingest data/state/latest_ingest.json --config agent_config.yaml --json
+python3 scripts/verify_deliverables.py --report data/state/report_last_run.json \
+  --ingest data/state/latest_ingest.json --brief-a data/briefs/YYYY-MM-DD.md \
+  --out data/state/verify_report.json
+python3 scripts/health_check.py --date YYYY-MM-DD \
+  --repo-root . --config agent_config.yaml \
+  --verify-report data/state/verify_report.json \
+  --feed-report data/state/feed_skeleton.json \
+  --out data/state/run_health.json
 python3 evals/run_eval.py
-python3 scripts/health_check.py --date YYYY-MM-DD --out results/latest/run_health.json
+python3 run_pipeline.py --mode daily --provider mock --skip-network
+# 僅在要公開發佈時執行；會阻擋憑證並遮罩隱私欄位
 python3 scripts/export_results.py --date YYYY-MM-DD \
-  --brief-a {date}.md --brief-b {date}-digest.md \
-  --brief-c {date}-x.md --brief-d {date}-horizon.md
+  --brief-a data/briefs/YYYY-MM-DD.md \
+  --brief-b data/briefs/YYYY-MM-DD-digest.md \
+  --brief-c data/briefs/YYYY-MM-DD-x.md \
+  --brief-d data/briefs/YYYY-MM-DD-horizon.md
 ```
-
-`export_results.py` aborts on any detected credential and redacts portfolio weights, MRC, cash-drag lines, emails, and local user paths before writing to `results/`.
-
----
-
-## Privacy check
-
-- No API keys, tokens, account numbers, or secrets are committed. Alpaca keys are read only at runtime from environment variables.
-- No personal state, holdings weights, trigger configuration, decision log, forecast log, or generated briefs are committed.
-- Default weights in `diff_and_state.py` are generic demo values; real allocations are supplied at runtime by local state files.
-- This repository is a workflow template, not a portfolio disclosure.

@@ -4,7 +4,7 @@ profile:
   language: zh-TW
   tone_intensity: HIGH
   disclaimer: "以上純屬個人看盤碎念，不構成投資建議。"
-  agent_version: "4.1.0"
+  agent_version: "6.0.0"
 
 sources:
   primary_share_min_pct: 70
@@ -98,6 +98,9 @@ alpha_scout:
   max_qqq_corr_warning: 0.85
   min_bars: 40
   min_avg_dollar_volume_m: 5.0
+  min_similarity_score: 0.45
+  tactical_rvol_alert: 1.5
+  tactical_iv_rv_spread_alert: 12.0
   excluded_tickers:
     - SGOV
     - GLD

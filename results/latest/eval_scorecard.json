@@ -1,6 +1,6 @@
 {
-  "generated_utc": "2026-12-02T16:23:09.061355+00:00",
-  "framework": "MacroPulse Agent v5.1 replay eval + alpha + compiler guard",
+  "generated_utc": "2026-12-03T03:04:51.943435+00:00",
+  "framework": "MacroPulse Agent v6.0 replay eval + alpha v6 + compiler guard",
   "summary": {
     "total": 4,
     "passed": 4,
@@ -44,8 +44,7 @@
             "alpha-good"
           ],
           "flags": [
-            "ALREADY_EXTENDED",
-            "DISGUISED_QQQ_BETA"
+            "ALREADY_EXTENDED"
           ],
           "watchlist_exists": true
         },
@@ -219,6 +218,53 @@
       "alpha_errors": [
         "A Section 9: GRID has ALREADY_EXTENDED but the flag is not disclosed"
       ]
+    }
+  },
+  "alpha_v6": {
+    "pass": true,
+    "checks": {
+      "tactical_stealth_or_block_detected": true,
+      "tactical_iv_spike_detected": true,
+      "tactical_call_skew_detected": true,
+      "dual_factor_alpha_computed": true,
+      "archetype_strong_match_verified": true,
+      "archetype_trap_rejected": true,
+      "backtest_runs_with_metrics": true
+    },
+    "observed": {
+      "tactical_codes": [
+        "BLOCK_FOOTPRINT_SURGE",
+        "BREAKOUT_COIL_WITH_ACCUMULATION",
+        "CALL_SKEW_GAMMA_PRESSURE",
+        "IV_EVENT_PRICING_SPIKE",
+        "STEALTH_ACCUMULATION"
+      ],
+      "dual_factor": {
+        "beta_qqq_60d": 1.926,
+        "beta_sector_60d": -0.367,
+        "r2_vs_qqq_60d": 0.38,
+        "resid_alpha_60d_ann_pct": 6.91,
+        "resid_alpha_20d_pct": 0.58,
+        "info_ratio_60d": 4.17
+      },
+      "vrt_verify": {
+        "archetype": "BOTTLENECK_CAPEX_COMPOUNDER",
+        "similarity": 1.0,
+        "verdict": "STRONG_MATCH"
+      },
+      "trap_verify": {
+        "verdict": "WEAK_OR_FAIL",
+        "anti_patterns": [
+          "ANTI_NEGATIVE_RESID_ALPHA",
+          "ANTI_MARGIN_EROSION",
+          "ANTI_SHARE_DILUTION"
+        ]
+      },
+      "backtest": {
+        "signals": 171,
+        "hit_rate_pct": 91.8,
+        "mean_beta_adj_alpha_pct": 3.7
+      }
     }
   }
 }
