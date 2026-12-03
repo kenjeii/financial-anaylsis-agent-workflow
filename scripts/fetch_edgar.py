@@ -226,13 +226,15 @@ def _days_between(start: str | None, end: str | None) -> int | None:
 
 
 def _extract_quarterly_series(us_gaap: dict[str, Any], tags: list[str], unit: str = "USD") -> dict[str, float]:
-    """Return {end_date: value} for standalone 3-month quarterly periods."""
-    by_end: dict[str, tuple[str, float]] = {}
+    """Return {end_date: value} for standalone 3-month quarterly periods across tag migrations."""
+    best_series: dict[str, tuple[str, float]] = {}
+    best_latest = ""
     for tag in tags:
         node = us_gaap.get(tag)
         if not isinstance(node, dict):
             continue
         rows = (node.get("units") or {}).get(unit) or []
+        by_end: dict[str, tuple[str, float]] = {}
         for row in rows:
             form = str(row.get("form") or "")
             if not form.startswith("10-"):
@@ -249,9 +251,14 @@ def _extract_quarterly_series(us_gaap: dict[str, Any], tags: list[str], unit: st
             prev = by_end.get(end)
             if prev is None or filed >= prev[0]:
                 by_end[end] = (filed, float(val))
-        if len(by_end) >= 5:
-            break
-    return {k: v[1] for k, v in sorted(by_end.items())}
+        if not by_end:
+            continue
+        latest = max(by_end)
+        # Prefer whichever XBRL tag has the freshest quarter end (handles ASC 606 / tag switches)
+        if latest > best_latest or (latest == best_latest and len(by_end) > len(best_series)):
+            best_series = by_end
+            best_latest = latest
+    return {k: v[1] for k, v in sorted(best_series.items())}
 
 
 def _extract_latest_instant(us_gaap: dict[str, Any], tags: list[str], unit: str = "USD") -> float | None:
