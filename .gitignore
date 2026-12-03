@@ -11,3 +11,8 @@ __pycache__/
 /verify_report.json
 /run_health.json
 /run_checkpoint.json
+
+# Kinetic Strategy Visualizer (Tidepool) generated market-data traces
+visualizer/traces/*.trace.js
+visualizer/traces/*.json
+visualizer/traces/manifest.js

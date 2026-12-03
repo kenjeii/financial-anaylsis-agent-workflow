@@ -10,6 +10,9 @@ v7.0 經過完整邏輯與假設審計後，圍繞三大核心能力全面重構
 3. **尋找真正 Alpha、被低估（Underestimated）與未來潛力成長股（`scripts/fetch_edgar.py`、`scripts/alpha_screener.py`、`scripts/alpha_verifier.py`）**：
    - 打破單純追動能的盲點：結合 Alpaca 即時股價與 SEC EDGAR XBRL 稀釋股數／TTM 營收／研發費用／FCF，計算即時 **EV/Sales、成長調整倍數（`growth_adj_multiple`）、Rule of 40、R&D 護城河強度（`rd_to_rev_pct`）**。
    - 宇宙擴充至 10 大主題（新增 `ROBOTICS_EMBODIED_AI`、`FUTURE_ENERGY_NUCLEAR_STORAGE`、`AI_BIOTECH_SYNTHETIC_LIFE`），分三池掃描（`momentum_alpha_leaders`、`underestimated_pullbacks`、`frontier_future_growth`），新增 `UNDERESTIMATED_GROWTH_DISCONNECT` 與 `FRONTIER_FUTURE_GROWTH_OPTIONALITY` 兩大實證原型，並以 `ANTI_OVERVALUED_HYPE` 攔截高估故事股。
+4. **互動式動態策略視覺化（`visualizer/` — Tidepool Kinetic Strategy Visualizer）**：
+   - 嚴格遵守 `strategy-trace/v1` 與三視圖分離架構（**Bounce** 正多邊形物理彈跳空間 / **Garden** 權重呼吸球與資金流粒子 / **Analytics** 淨值與回撤潮汐＋8 格指標＋Bot Journal），零伺服器可直接 `file://` 開啟，內建合成 Demo（`js/demo.js`）、Web Audio 物理彈跳音效（`M`）與快捷鍵（`Space`/`V`/`End`/`1-5`/`M`/`Z`）。
+   - 執行 `python visualizer/exporters/export_macropulse_trace.py` 即可將 Alpaca SIP＋FRED 真實 API 數據匯出為 `visualizer/traces/*.trace.js`（已加入 `.gitignore`，不推上 GitHub）。
 
 v6.0 全面升級為 **Tactical Microstructure + Fact-Verified Alpha Engine**：
 - **短線量能／IV／微結構預警雷達（`scripts/tactical_radar.py`）**：利用 Alpaca SIP bars（含交易筆數 `n`）、SIP snapshots（買賣價差）與 Indicative Options Snapshots（ATM IV、IV−RV 溢價、25D Put/Call Skew、Call/Put 量比），自動偵測 `BREAKOUT_COIL_WITH_ACCUMULATION`、`STEALTH_ACCUMULATION`、`BLOCK_FOOTPRINT_SURGE`、`IV_EVENT_PRICING_SPIKE`、`CALL_SKEW_GAMMA_PRESSURE`、`DISTRIBUTION_CHURN_WARNING`，在行情發動前於 Section 2 與 Section 9 發出預警。

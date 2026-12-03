@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tidepool — Kinetic Strategy Visualizer</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="sky-canvas" aria-hidden="true"></canvas>
+
+  <header id="topbar">
+    <div class="brand">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <span class="brand-title">TIDEPOOL</span>
+      <span class="brand-sub">KINETIC STRATEGY</span>
+    </div>
+
+    <div class="trace-picker">
+      <select id="trace-select" aria-label="Select strategy trace"></select>
+      <label class="btn-ghost file-btn" title="Drop or open a strategy-trace/v1 .json file">
+        JSON
+        <input id="file-input" type="file" accept=".json,application/json" hidden />
+      </label>
+    </div>
+
+    <nav class="view-tabs" aria-label="Views">
+      <button type="button" class="tab active" data-view="bounce">Bounce</button>
+      <button type="button" class="tab" data-view="garden">Garden</button>
+      <button type="button" class="tab" data-view="analytics">Analytics</button>
+    </nav>
+
+    <div class="header-actions">
+      <button type="button" id="btn-sound" class="btn-pill" title="Toggle ball-bounce acoustics (M)">Sound</button>
+      <button type="button" id="btn-zen" class="btn-pill" title="Zen mode (Z)">Zen</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <!-- Minimal Floating HUD shared over Bounce & Garden -->
+    <section id="floating-hud" aria-live="polite">
+      <div class="hud-left">
+        <span id="hud-date" class="hud-date">----</span>
+        <span id="hud-regime" class="regime-pill">READY</span>
+      </div>
+      <div class="hud-right">
+        <div class="hud-metric">
+          <span class="hud-k">EQUITY</span>
+          <span id="hud-equity" class="hud-v">$100,000</span>
+        </div>
+        <div class="hud-metric">
+          <span class="hud-k">RETURN</span>
+          <span id="hud-ret" class="hud-v">+0.00%</span>
+        </div>
+        <div class="hud-metric">
+          <span class="hud-k">DRAWDOWN</span>
+          <span id="hud-dd" class="hud-v">0.00%</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- View 1: Bounce (default) -->
+    <section id="view-bounce" class="view active">
+      <canvas id="bounce-canvas"></canvas>
+      <div id="whisper-bar" class="whisper-bar">Click inside any chamber to nudge · Drag &amp; flick to launch a marble</div>
+    </section>
+
+    <!-- View 2: Garden -->
+    <section id="view-garden" class="view">
+      <canvas id="garden-canvas"></canvas>
+    </section>
+
+    <!-- View 3: Analytics (vertically scrollable) -->
+    <section id="view-analytics" class="view">
+      <div class="analytics-inner">
+        <div class="analytics-head">
+          <div>
+            <h2 id="an-title">Equity Journey &amp; Drawdown Tide</h2>
+            <p id="an-sub" class="an-sub"></p>
+          </div>
+          <div id="bench-chips" class="bench-chips"></div>
+        </div>
+
+        <div class="chart-frame">
+          <canvas id="analytics-canvas"></canvas>
+        </div>
+
+        <div id="stats-grid" class="stats-grid"></div>
+
+        <div class="journal-card">
+          <div class="journal-head">
+            <span>BOT JOURNAL</span>
+            <span class="journal-hint">Systematic rebalances &amp; macro regime transitions</span>
+          </div>
+          <div id="bot-journal" class="bot-journal"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="transport">
+    <div class="tr-left">
+      <button type="button" id="btn-play" class="btn-play" title="Play / Pause (Space)">Play</button>
+      <button type="button" id="btn-end" class="btn-ghost" title="Jump to end (End)">End</button>
+    </div>
+
+    <div class="tr-scrubber">
+      <input id="scrubber" type="range" min="0" max="1" value="0" aria-label="Timeline scrubber" />
+      <span id="scrubber-label" class="scrubber-label">0 / 0</span>
+    </div>
+
+    <div class="tr-pace" role="group" aria-label="Playback pace">
+      <button type="button" class="pace" data-pace="0" title="Pace 1">Drift</button>
+      <button type="button" class="pace" data-pace="1" title="Pace 2">Stroll</button>
+      <button type="button" class="pace active" data-pace="2" title="Pace 3">Glide</button>
+      <button type="button" class="pace" data-pace="3" title="Pace 4">Sprint</button>
+      <button type="button" class="pace" data-pace="4" title="Pace 5">Fly</button>
+    </div>
+  </footer>
+
+  <div id="drop-overlay" class="drop-overlay" hidden>
+    <div class="drop-box">Drop a <strong>strategy-trace/v1</strong> <code>.json</code> file to load</div>
+  </div>
+
+  <!-- Zero-server scripts (manifest.js is optional/gitignored; demo.js always guarantees fallback) -->
+  <script src="js/sky.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/demo.js"></script>
+  <script src="js/bounce.js"></script>
+  <script src="js/garden.js"></script>
+  <script src="js/analytics.js"></script>
+  <script src="traces/manifest.js" onerror="window.__TIDEPOOL_MANIFEST__ = []"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
