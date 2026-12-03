@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Tidepool — Kinetic Strategy Visualizer</title>
+  <title>MacroPulse v7.0 — Tidepool Kinetic Intelligence Visualizer</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,8 +12,8 @@
   <header id="topbar">
     <div class="brand">
       <span class="brand-dot" aria-hidden="true"></span>
-      <span class="brand-title">TIDEPOOL</span>
-      <span class="brand-sub">KINETIC STRATEGY</span>
+      <span class="brand-title">MACROPULSE</span>
+      <span class="brand-sub">TIDEPOOL v7.0</span>
     </div>
 
     <div class="trace-picker">
@@ -27,6 +27,8 @@
     <nav class="view-tabs" aria-label="Views">
       <button type="button" class="tab active" data-view="bounce">Bounce</button>
       <button type="button" class="tab" data-view="garden">Garden</button>
+      <button type="button" class="tab" data-view="intel">Intel</button>
+      <button type="button" class="tab" data-view="alpha">Alpha</button>
       <button type="button" class="tab" data-view="analytics">Analytics</button>
     </nav>
 
@@ -61,8 +63,9 @@
 
     <!-- View 1: Bounce (default) -->
     <section id="view-bounce" class="view active">
+      <button type="button" id="veto-beacon" class="veto-beacon" hidden title="Click to inspect MacroPulse Veto & Attribution Intel"></button>
       <canvas id="bounce-canvas"></canvas>
-      <div id="whisper-bar" class="whisper-bar">Click inside any chamber to nudge · Drag &amp; flick to launch a marble</div>
+      <div id="whisper-bar" class="whisper-bar">Click any chamber to nudge &amp; inspect 4-factor attribution · Drag &amp; flick to launch marble</div>
     </section>
 
     <!-- View 2: Garden -->
@@ -70,8 +73,31 @@
       <canvas id="garden-canvas"></canvas>
     </section>
 
-    <!-- View 3: Analytics (vertically scrollable) -->
-    <section id="view-analytics" class="view">
+    <!-- View 3: MacroPulse Live Intel (3-Axis Vetoes + 4-Factor Holdings + World S-Curve) -->
+    <section id="view-intel" class="view scroll-view">
+      <div id="intel-root" class="analytics-inner"></div>
+    </section>
+
+    <!-- View 4: SEC EDGAR Alpha & Frontier Radar -->
+    <section id="view-alpha" class="view scroll-view">
+      <div class="analytics-inner">
+        <div class="mp-section-head">
+          <div>
+            <h2>Pillar 3 — SEC EDGAR Verified Alpha &amp; Frontier Radar</h2>
+            <p class="an-sub">Dual-Factor OLS Residual Alpha vs Empirical Archetype Similarity · Click any plotted dot to inspect its SEC 10-Q proof card</p>
+          </div>
+        </div>
+        <div id="alpha-summary" class="stats-grid"></div>
+        <div id="alpha-filters" class="mp-filter-bar"></div>
+        <div class="chart-frame">
+          <canvas id="alpha-scatter-canvas"></canvas>
+        </div>
+        <div id="alpha-cards" class="mp-alpha-grid"></div>
+      </div>
+    </section>
+
+    <!-- View 5: Analytics (vertically scrollable) -->
+    <section id="view-analytics" class="view scroll-view">
       <div class="analytics-inner">
         <div class="analytics-head">
           <div>
@@ -90,7 +116,7 @@
         <div class="journal-card">
           <div class="journal-head">
             <span>BOT JOURNAL</span>
-            <span class="journal-hint">Systematic rebalances &amp; macro regime transitions</span>
+            <span class="journal-hint">Systematic rebalances, macro veto shifts &amp; live tactical alerts</span>
           </div>
           <div id="bot-journal" class="bot-journal"></div>
         </div>
@@ -128,6 +154,8 @@
   <script src="js/demo.js"></script>
   <script src="js/bounce.js"></script>
   <script src="js/garden.js"></script>
+  <script src="js/intel.js"></script>
+  <script src="js/alpha.js"></script>
   <script src="js/analytics.js"></script>
   <script src="traces/manifest.js" onerror="window.__TIDEPOOL_MANIFEST__ = []"></script>
   <script src="js/app.js"></script>

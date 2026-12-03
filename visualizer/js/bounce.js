@@ -15,14 +15,16 @@
   const GOLD_BRIGHT = "#dda948";
 
   class BounceArena {
-    constructor(canvas, audio) {
+    constructor(canvas, audio, onAssetInspect) {
       this.canvas = canvas;
       this.ctx = canvas.getContext("2d");
       this.audio = audio;
+      this.onAssetInspect = typeof onAssetInspect === "function" ? onAssetInspect : null;
       this.w = 0;
       this.h = 0;
       this.dpr = 1;
       this.trace = null;
+      this.intelBySymbol = {};
       this.mode = "tri"; // twin | tri | single
       this.chambers = [];
       this.assetWallMap = {}; // symbol -> { chamberIdx, wallIdx }
@@ -66,7 +68,7 @@
         const dy = ds.y1 - ds.y0;
         const dist = Math.hypot(dx, dy);
         if (dist < 14) {
-          // Click inside chamber -> nudge its lead ball
+          // Click inside chamber -> nudge its lead ball + inspect nearest asset wall's live MacroPulse intel
           const lead = ch.leads[0];
           if (lead) {
             const ang = Math.atan2(ds.y0 - lead.y, ds.x0 - lead.x);
@@ -75,6 +77,7 @@
             lead.vy = Math.sin(ang) * spd;
             this.rings.push({ x: lead.x, y: lead.y, r: lead.r, maxR: lead.r + 36, life: 0, maxLife: 0.42, gold: false });
           }
+          this._emitNearestAssetInspect(ch, ds.x0, ds.y0);
         } else {
           // Drag-and-flick -> launch bonus marble
           const spd = Math.min(460, Math.max(200, dist * 3.1));
@@ -107,12 +110,73 @@
 
     setTrace(trace) {
       this.trace = trace;
+      this.intelBySymbol = this._indexIntel(trace);
       this.marbles = [];
       this.arcs = [];
       this.rings = [];
       this.floatingLabels = [];
       this.zenithFlash = 0;
       this._buildGeometry();
+    }
+
+    _indexIntel(trace) {
+      const map = {};
+      const intel = trace && trace.intel;
+      if (!intel) return map;
+      for (const h of intel.holdings || []) {
+        const codes = (h.notices || []).map((n) => n.code);
+        let badge = "";
+        if (codes.some((c) => /BLOCK/i.test(c))) badge = `BLOCK ${Number(h.rvol_20d || 0).toFixed(1)}x`;
+        else if (codes.some((c) => /COIL/i.test(c))) badge = "VCP COIL";
+        else if (codes.length) badge = codes[0].split("_")[0];
+        map[h.symbol] = { kind: "holding", data: h, badge, hot: codes.length > 0 };
+      }
+      for (const c of (intel.alpha && intel.alpha.candidates) || []) {
+        const isStrong = c.verdict === "STRONG_MATCH";
+        const badge = isStrong
+          ? `SEC ${c.matched_count}/${c.total_characteristics}`
+          : (c.anti_patterns && c.anti_patterns.length ? "TRAP" : "");
+        if (!map[c.ticker]) {
+          map[c.ticker] = { kind: "alpha", data: c, badge, hot: isStrong };
+        } else if (isStrong && !map[c.ticker].badge) {
+          map[c.ticker].badge = badge;
+          map[c.ticker].hot = true;
+        }
+      }
+      return map;
+    }
+
+    _emitNearestAssetInspect(ch, x, y) {
+      if (!this.onAssetInspect) return;
+      let bestW = null;
+      let bestD = Infinity;
+      for (const w of ch.walls) {
+        if (!w.symbol) continue;
+        const d = Math.hypot(x - w.mx, y - w.my);
+        if (d < bestD) {
+          bestD = d;
+          bestW = w;
+        }
+      }
+      if (!bestW) return;
+      const info = this.intelBySymbol[bestW.symbol];
+      if (!info) return;
+      if (info.kind === "holding") {
+        const h = info.data;
+        const idio = h.decomp_5d && h.decomp_5d.idiosyncratic !== undefined ? `${h.decomp_5d.idiosyncratic >= 0 ? "+" : ""}${Number(h.decomp_5d.idiosyncratic).toFixed(2)}%` : "—";
+        const iv = h.atm_iv_pct != null ? `ATM IV ${Number(h.atm_iv_pct).toFixed(1)}%` : h.trend_stage;
+        const nStr = (h.notices || []).length ? ` · ⚡ ${h.notices[0].code}` : "";
+        this.onAssetInspect(
+          `${h.symbol} (${h.trend_stage}) · 5D ${h.ret_5d_pct >= 0 ? "+" : ""}${Number(h.ret_5d_pct || 0).toFixed(2)}% (Idio ${idio}) · RVOL ${Number(h.rvol_20d || 0).toFixed(2)}x · ${iv}${nStr}`,
+          info.hot,
+        );
+      } else {
+        const c = info.data;
+        this.onAssetInspect(
+          `${c.ticker} [${c.verdict} ${c.matched_count}/${c.total_characteristics}] · ${c.archetype_id} · EV/S ${c.ev_to_sales != null ? Number(c.ev_to_sales).toFixed(2) + "x" : "—"} · 20D Alpha ${c.resid_alpha_20d_pct >= 0 ? "+" : ""}${Number(c.resid_alpha_20d_pct || 0).toFixed(1)}%`,
+          info.hot,
+        );
+      }
     }
 
     _buildGeometry() {
@@ -123,7 +187,8 @@
       const n = assets.length;
       const w = this.w;
       const h = this.h;
-      const topSafe = 74;
+      const hasVeto = Boolean(this.trace && this.trace.intel && this.trace.intel.macro && (this.trace.intel.macro.vetoes || []).length);
+      const topSafe = hasVeto ? 92 : 74;
       const botSafe = 68;
       const availH = Math.max(180, h - topSafe - botSafe);
       const midY = topSafe + availH * 0.5;
@@ -499,21 +564,27 @@
           ctx.quadraticCurveTo(cxCtrl, cyCtrl, wall.p1.x, wall.p1.y);
           ctx.stroke();
 
-          // Perimeter asset ticker label
+          // Perimeter asset ticker label + live MacroPulse tactical / SEC badge
           if (wall.symbol) {
+            const info = this.intelBySymbol[wall.symbol];
             const pad = this.mode === "single" ? 22 : 19;
             const lx = wall.mx + wall.nx * (pad + Math.max(0, wall.deflect * 0.5));
             const ly = wall.my + wall.ny * (pad + Math.max(0, wall.deflect * 0.5));
             ctx.font = "500 10.5px 'Inter', system-ui, sans-serif";
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            ctx.fillStyle = wall.flashGold && flash > 0.1
+            ctx.fillStyle = (wall.flashGold && flash > 0.1) || (info && info.hot)
               ? GOLD_BRIGHT
               : `rgba(255, 255, 255, ${(0.58 + Math.min(0.42, weightVal * 2.2)).toFixed(3)})`;
             const pctStr = activeWeights && activeWeights[wall.symbol] !== undefined
               ? ` ${(activeWeights[wall.symbol] * 100).toFixed(0)}%`
               : "";
             ctx.fillText(`${wall.symbol}${pctStr}`, lx, ly);
+            if (info && info.badge) {
+              ctx.font = "600 8.5px 'JetBrains Mono', monospace";
+              ctx.fillStyle = info.hot ? GOLD_BRIGHT : "rgba(255, 255, 255, 0.44)";
+              ctx.fillText(info.badge, lx, ly + 11.5);
+            }
           }
         }
 

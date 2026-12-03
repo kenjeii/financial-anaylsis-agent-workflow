@@ -67,6 +67,11 @@ class TraceBuilder:
         self.regimes: list[dict[str, Any]] = []
         self.windows: list[dict[str, Any]] = []
         self.events: list[dict[str, Any]] = []
+        self.intel: dict[str, Any] = {}
+
+    def set_intel(self, intel: dict[str, Any]) -> "TraceBuilder":
+        self.intel = intel or {}
+        return self
 
     def _check_len(self, seq: list[Any], name: str) -> None:
         if len(seq) != len(self.dates):
@@ -189,6 +194,7 @@ class TraceBuilder:
             "regimes": self.regimes,
             "windows": self.windows,
             "events": sorted(self.events, key=lambda e: e["i"]),
+            "intel": self.intel,
         }
 
     def write_trace_js(self, traces_dir: Path | str, also_json: bool = False) -> Path:

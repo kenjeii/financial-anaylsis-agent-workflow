@@ -34,6 +34,26 @@
 
     setTrace(trace) {
       this.trace = trace;
+      this.intelBySymbol = {};
+      const intel = trace && trace.intel;
+      if (intel) {
+        for (const h of intel.holdings || []) {
+          const idio = h.decomp_5d && h.decomp_5d.idiosyncratic;
+          const hot = (h.notices || []).length > 0;
+          this.intelBySymbol[h.symbol] = {
+            sub: idio != null ? `IDIO ${idio >= 0 ? "+" : ""}${Number(idio).toFixed(1)}%` : (h.trend_stage || ""),
+            hot,
+          };
+        }
+        for (const c of (intel.alpha && intel.alpha.candidates) || []) {
+          if (!this.intelBySymbol[c.ticker]) {
+            this.intelBySymbol[c.ticker] = {
+              sub: c.verdict === "STRONG_MATCH" ? `SEC ${c.matched_count}/${c.total_characteristics}` : c.verdict,
+              hot: c.verdict === "STRONG_MATCH",
+            };
+          }
+        }
+      }
       this.particles = [];
       this._layoutOrbs();
     }
@@ -148,10 +168,24 @@
         const breath = 1 + 0.032 * Math.sin(this.time * 1.6 + orb.phase);
         const r = (minOrbR + Math.sqrt(Math.max(0, orb.weight)) * (maxOrbR - minOrbR) * 1.65) * breath;
 
+        const info = this.intelBySymbol && this.intelBySymbol[orb.symbol];
+
+        // Crisp dotted antique-gold tactical halo for live alerted / STRONG_MATCH orbs
+        if (info && info.hot) {
+          ctx.save();
+          ctx.setLineDash([3, 4]);
+          ctx.strokeStyle = "rgba(221, 169, 72, 0.72)";
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.arc(orb.x, orb.y, r + 6, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
         // Crisp pure-white outer breathing ring (gold highlight on buy rebalance)
         ctx.strokeStyle = orb.flash > 0.05
           ? `rgba(221, 169, 72, ${(0.55 + 0.45 * orb.flash).toFixed(3)})`
-          : "rgba(255, 255, 255, 0.72)";
+          : (info && info.hot ? "rgba(221, 169, 72, 0.85)" : "rgba(255, 255, 255, 0.72)");
         ctx.lineWidth = orb.flash > 0.05 ? 2.2 : 1.3;
         ctx.beginPath();
         ctx.arc(orb.x, orb.y, r, 0, Math.PI * 2);
@@ -175,13 +209,14 @@
         ctx.fillStyle = "#ffffff";
         ctx.font = "600 12px 'Inter', system-ui, sans-serif";
         ctx.fillText(orb.symbol, orb.x, orb.y - 10);
-        ctx.fillStyle = orb.flash > 0.05 ? "#dda948" : "rgba(255, 255, 255, 0.65)";
+        ctx.fillStyle = orb.flash > 0.05 || (info && info.hot) ? "#dda948" : "rgba(255, 255, 255, 0.65)";
         ctx.font = "500 10.5px 'JetBrains Mono', monospace";
         ctx.fillText(`${(orb.weight * 100).toFixed(1)}%`, orb.x, orb.y + 8);
-        if (orb.group) {
-          ctx.fillStyle = "rgba(255, 255, 255, 0.34)";
-          ctx.font = "500 9px 'Inter', system-ui, sans-serif";
-          ctx.fillText(orb.group.toUpperCase(), orb.x, orb.y + r + 13);
+        const footerTxt = (info && info.sub) ? info.sub : (orb.group ? orb.group.toUpperCase() : "");
+        if (footerTxt) {
+          ctx.fillStyle = info && info.hot ? "rgba(221, 169, 72, 0.85)" : "rgba(255, 255, 255, 0.36)";
+          ctx.font = "500 9px 'JetBrains Mono', monospace";
+          ctx.fillText(footerTxt, orb.x, orb.y + r + 14);
         }
       }
 

@@ -16,6 +16,193 @@
     return out;
   }
 
+  function buildDemoIntel() {
+    return {
+      engine: "MacroPulse v7.0 (Synthetic Demo)",
+      macro: {
+        as_of: "2026-12-01",
+        regime: "NEUTRAL_TRANSITION",
+        confidence: "MEDIUM",
+        axis_scores: { growth: 0.4, liquidity: -0.6, duration: -0.8 },
+        vetoes: [
+          { code: "VETO_DGS10_CEILING", scope: "QQQ / NVDA", reason: "10Y Yield above 5.05% ceiling — pause aggressive duration chasing" },
+          { code: "VETO_REPO_STRESS", scope: "LIQUIDITY", reason: "SOFR-IORB spread >= 10bps — monitor funding stress" },
+        ],
+        trigger_distances: [
+          { rule: "10Y Yield Redline", holdings: "QQQ / NVDA", current: "5.06%", threshold: "> 5.05%", distance_status: "TRIGGERED" },
+          { rule: "2s10s Curve Floor", holdings: "QQQ / NVDA", current: "0.42%", threshold: "< 0.20%", distance_status: "+22.0 bps buffer" },
+          { rule: "HY Credit Spread Ceiling", holdings: "SOFI / Risk", current: "3.18%", threshold: "> 4.00%", distance_status: "+82.0 bps buffer" },
+        ],
+        tail_risk: { daily_var_95_pct: -2.85, daily_cvar_95_pct: -4.72, effective_beta_qqq_60d: 0.96, worst_day_60d_pct: -5.94 },
+      },
+      holdings: [
+        {
+          symbol: "NVDA", close: 151.72, trend_stage: "DISTRIBUTION_CHOP", pct_from_vwap_20d: -1.8,
+          support_20d: 142.5, resistance_20d: 164.0, attribution_available: true, r2_explained: 0.71,
+          ret_5d_pct: -2.05, dominant_driver_5d: "idiosyncratic",
+          decomp_5d: { market_spy: 1.4, rates_tlt: -0.4, usd_uup: 0.2, sector_etf: 5.2, idiosyncratic: -8.45 },
+          ret_20d_pct: 4.1, dominant_driver_20d: "sector_etf",
+          decomp_20d: { market_spy: 2.1, rates_tlt: -0.6, usd_uup: 0.1, sector_etf: 4.8, idiosyncratic: -2.3 },
+          rvol_20d: 1.12, block_size_ratio: 1.05, clv_5d_avg: 0.44, vcp_coil_score: 0.52,
+          atm_iv_pct: 48.2, iv_minus_rv21_pts: 4.1, put_call_iv_skew_pts: 2.8, call_put_activity_ratio: 1.32,
+          foresee_bias: "NEUTRAL", notices: [],
+        },
+        {
+          symbol: "CIBR", close: 102.22, trend_stage: "MARKUP_COIL", pct_from_vwap_20d: 2.1,
+          support_20d: 96.4, resistance_20d: 104.5, attribution_available: true, r2_explained: 0.62,
+          ret_5d_pct: 3.15, dominant_driver_5d: "idiosyncratic",
+          decomp_5d: { market_spy: 0.9, rates_tlt: -0.2, usd_uup: 0.05, sector_etf: 0.4, idiosyncratic: 2.0 },
+          ret_20d_pct: 7.4, dominant_driver_20d: "idiosyncratic",
+          decomp_20d: { market_spy: 1.6, rates_tlt: -0.3, usd_uup: 0.1, sector_etf: 0.9, idiosyncratic: 5.1 },
+          rvol_20d: 1.25, block_size_ratio: 1.18, clv_5d_avg: 0.66, vcp_coil_score: 0.78,
+          atm_iv_pct: 38.8, iv_minus_rv21_pts: 2.4, put_call_iv_skew_pts: 1.1, call_put_activity_ratio: 1.41,
+          foresee_bias: "BULLISH_ACCUMULATION",
+          notices: [{ code: "BREAKOUT_COIL_WITH_ACCUMULATION", severity: "HIGH", detail: "Tight VCP coil + elevated closing location & call activity" }],
+        },
+        {
+          symbol: "QQQ", close: 628.4, trend_stage: "UPTREND_HOLD", pct_from_vwap_20d: 0.9,
+          support_20d: 608.0, resistance_20d: 636.0, attribution_available: true, r2_explained: 0.94,
+          ret_5d_pct: 1.42, dominant_driver_5d: "market_spy",
+          decomp_5d: { market_spy: 1.3, rates_tlt: -0.18, usd_uup: 0.06, sector_etf: 0.12, idiosyncratic: 0.12 },
+          ret_20d_pct: 3.85, dominant_driver_20d: "market_spy",
+          decomp_20d: { market_spy: 3.4, rates_tlt: -0.3, usd_uup: 0.05, sector_etf: 0.35, idiosyncratic: 0.35 },
+          rvol_20d: 0.94, block_size_ratio: 0.98, clv_5d_avg: 0.58, vcp_coil_score: 0.61,
+          atm_iv_pct: 21.4, iv_minus_rv21_pts: 1.6, put_call_iv_skew_pts: 3.9, call_put_activity_ratio: 0.96,
+          foresee_bias: "NEUTRAL", notices: [],
+        },
+        {
+          symbol: "GLD", close: 335.41, trend_stage: "ACCUMULATION_BASE", pct_from_vwap_20d: 1.4,
+          support_20d: 324.0, resistance_20d: 340.5, attribution_available: true, r2_explained: 0.44,
+          ret_5d_pct: 1.85, dominant_driver_5d: "idiosyncratic",
+          decomp_5d: { market_spy: 0.1, rates_tlt: 0.3, usd_uup: -0.25, sector_etf: 0.0, idiosyncratic: 1.7 },
+          ret_20d_pct: 4.6, dominant_driver_20d: "idiosyncratic",
+          decomp_20d: { market_spy: 0.2, rates_tlt: 0.6, usd_uup: -0.4, sector_etf: 0.0, idiosyncratic: 4.2 },
+          rvol_20d: 1.08, block_size_ratio: 1.12, clv_5d_avg: 0.63, vcp_coil_score: 0.70,
+          atm_iv_pct: 17.6, iv_minus_rv21_pts: 1.2, put_call_iv_skew_pts: -0.8, call_put_activity_ratio: 1.55,
+          foresee_bias: "SANCTUARY_BID", notices: [],
+        },
+        {
+          symbol: "SOFI", close: 13.78, trend_stage: "MARKUP", pct_from_vwap_20d: 4.2,
+          support_20d: 12.1, resistance_20d: 14.3, attribution_available: true, r2_explained: 0.48,
+          ret_5d_pct: 6.99, dominant_driver_5d: "idiosyncratic",
+          decomp_5d: { market_spy: 1.4, rates_tlt: 0.3, usd_uup: -0.04, sector_etf: 1.2, idiosyncratic: 4.13 },
+          ret_20d_pct: 12.4, dominant_driver_20d: "idiosyncratic",
+          decomp_20d: { market_spy: 2.5, rates_tlt: 0.4, usd_uup: -0.1, sector_etf: 2.8, idiosyncratic: 6.8 },
+          rvol_20d: 1.44, block_size_ratio: 1.21, clv_5d_avg: 0.72, vcp_coil_score: 0.45,
+          atm_iv_pct: 58.4, iv_minus_rv21_pts: 3.2, put_call_iv_skew_pts: -1.4, call_put_activity_ratio: 1.88,
+          foresee_bias: "BULLISH_MOMENTUM", notices: [],
+        },
+        {
+          symbol: "BTC", close: 59330, trend_stage: "MARKDOWN", pct_from_vwap_20d: -4.6,
+          support_20d: 56500, resistance_20d: 64200, attribution_available: true, r2_explained: 0.36,
+          ret_5d_pct: -3.4, dominant_driver_5d: "idiosyncratic",
+          decomp_5d: { market_spy: 0.8, rates_tlt: -0.5, usd_uup: -0.3, sector_etf: 0.0, idiosyncratic: -3.4 },
+          ret_20d_pct: -7.1, dominant_driver_20d: "idiosyncratic",
+          decomp_20d: { market_spy: 1.5, rates_tlt: -0.9, usd_uup: -0.5, sector_etf: 0.0, idiosyncratic: -7.2 },
+          rvol_20d: 1.18, block_size_ratio: 1.0, clv_5d_avg: 0.31, vcp_coil_score: 0.33,
+          atm_iv_pct: null, iv_minus_rv21_pts: null, put_call_iv_skew_pts: null, call_put_activity_ratio: null,
+          foresee_bias: "DEFENSIVE_WAIT", notices: [],
+        },
+      ],
+      world: {
+        world_spine: "AGI_REASONING_AGENTS [ACCELERATING / REALITY_CONFIRMED] | COMPUTE_ENERGY_SUBSTRATE [BOTTLENECK_RAMP / REALITY_CONFIRMED] | ROBOTICS_EMBODIED_AI [EARLY_COMMERCIAL / EARLY_SIGNAL_UNPRICED]",
+        recommended_alpha_themes: [
+          { theme: "ai_compute_optics", world_score: 14.2 },
+          { theme: "grid_power_nuclear", world_score: 12.6 },
+          { theme: "robotics_embodied_ai", world_score: 10.4 },
+          { theme: "cybersecurity_zero_trust", world_score: 8.9 },
+        ],
+        active_cross_track_chains: [
+          { id: "agi_to_power_bottleneck", active_nodes: ["AGI_REASONING_AGENTS", "COMPUTE_ENERGY_SUBSTRATE"], narrative: "Reasoning-model inference scaling pulls forward optical interconnects, liquid cooling, and baseload grid capacity." },
+        ],
+        tracks: [
+          {
+            track_id: "AGI_REASONING_AGENTS", label: "AGI & Autonomous Reasoning Agents", pillar: "Intelligence",
+            scurve_stage: "ACCELERATING_INFLECTION", reality_check: "REALITY_CONFIRMED", momentum_score: 9.4,
+            max_prob_shift_pp: 8.5, physical_confirmations: ["Open-weight reasoning models accelerating enterprise tool-use deployments"],
+            top_evidence: [{ title: "Synthetic demo: Enterprise multi-step coding & verification agents cross adoption threshold", source: "arXiv / HF", url: "https://arxiv.org/" }],
+            top_probabilities: [{ question: "Autonomous software agents pass benchmark tier", probability_pct: 74, delta_pp: 6.2, source: "Polymarket" }],
+            alpha_themes: ["ai_compute_optics", "cybersecurity_zero_trust"], second_order_implication: "Raises inference token volume & zero-trust identity spend.",
+          },
+          {
+            track_id: "COMPUTE_ENERGY_SUBSTRATE", label: "Compute, Optics & Grid Power Substrate", pillar: "Energy & Silicon",
+            scurve_stage: "PHYSICAL_BOTTLENECK", reality_check: "REALITY_CONFIRMED", momentum_score: 8.7,
+            max_prob_shift_pp: 5.0, physical_confirmations: ["Hyperscale transformer & cooling backlogs extending 18-24 months"],
+            top_evidence: [{ title: "Synthetic demo: Regional grid load forecasts revised higher on AI datacenter clusters", source: "EIA", url: "https://www.eia.gov/" }],
+            top_probabilities: [],
+            alpha_themes: ["grid_power_nuclear", "ai_compute_optics"], second_order_implication: "Shifts pricing power from bare GPUs to power switchgear, cooling, and 800G/1.6T optics.",
+          },
+          {
+            track_id: "ROBOTICS_EMBODIED_AI", label: "Embodied AI & Industrial Robotics", pillar: "Physical World",
+            scurve_stage: "EARLY_COMMERCIAL", reality_check: "EARLY_SIGNAL_UNPRICED", momentum_score: 6.8,
+            max_prob_shift_pp: 4.1, physical_confirmations: ["Warehouse automation & surgical robotics utilization expanding"],
+            top_evidence: [{ title: "Synthetic demo: Vision-language-action policies reduce manipulation error rates", source: "arXiv RO", url: "https://arxiv.org/" }],
+            top_probabilities: [],
+            alpha_themes: ["robotics_embodied_ai"], second_order_implication: "Favors high-R&D surgical & logistics platforms with recurring consumables.",
+          },
+        ],
+      },
+      alpha: {
+        scanned_count: 119,
+        strong_count: 4,
+        partial_count: 2,
+        trap_count: 2,
+        candidates: [
+          {
+            ticker: "SDGR", pool: "FRONTIER", theme: "ai_drug_discovery", verdict: "STRONG_MATCH",
+            archetype_id: "FRONTIER_FUTURE_GROWTH_OPTIONALITY", similarity_score: 0.96, matched_count: 5, total_characteristics: 5,
+            matched_characteristics: [{ id: "rev_accel", observed: "+11.2pp" }, { id: "gm_expand", observed: "+771bps" }, { id: "rd_intensity", observed: "68.4%" }],
+            anti_patterns: [], flags: [], price: 24.8, latest_quarter_end: "2026-09-30", data_source: "demo",
+            ev_to_sales: 8.08, growth_adj_multiple: 0.43, rule_of_40: 39.1, rev_yoy_pct: 18.7, rev_accel_pp: 11.2,
+            gross_margin_delta_bps: 771, op_margin_delta_bps: 420, rd_to_rev_pct: 68.4, fcf_margin_pct: 20.4, cash_to_debt: 6.8,
+            resid_alpha_20d_pct: 14.6, resid_alpha_60d_ann_pct: 48.2, beta_qqq_60d: 0.88, r2_vs_qqq_60d: 0.257,
+            drawdown_60d_pct: -6.2, rvol_20d: 1.34, vcp_coil_score: 0.72, foresee_bias: "BULLISH_ACCUMULATION", tactical_notices: [], sec_url: "https://www.sec.gov/",
+          },
+          {
+            ticker: "IOT", pool: "ALPHA_LEADER", theme: "industrial_iot", verdict: "STRONG_MATCH",
+            archetype_id: "CONTRARIAN_FUNDAMENTAL_TURNAROUND", similarity_score: 0.94, matched_count: 5, total_characteristics: 5,
+            matched_characteristics: [{ id: "rev_yoy", observed: "+29.9%" }, { id: "om_inflection", observed: "+776bps" }, { id: "low_r2", observed: "0.088" }],
+            anti_patterns: [], flags: [], price: 46.2, latest_quarter_end: "2026-10-31", data_source: "demo",
+            ev_to_sales: 13.4, growth_adj_multiple: 0.45, rule_of_40: 44.2, rev_yoy_pct: 29.9, rev_accel_pp: 2.1,
+            gross_margin_delta_bps: 240, op_margin_delta_bps: 776, rd_to_rev_pct: 21.5, fcf_margin_pct: 14.3, cash_to_debt: 9.4,
+            resid_alpha_20d_pct: 18.2, resid_alpha_60d_ann_pct: 61.5, beta_qqq_60d: 0.74, r2_vs_qqq_60d: 0.088,
+            drawdown_60d_pct: -4.1, rvol_20d: 1.28, vcp_coil_score: 0.69, foresee_bias: "BULLISH_ACCUMULATION", tactical_notices: [], sec_url: "https://www.sec.gov/",
+          },
+          {
+            ticker: "ACLS", pool: "UNDERESTIMATED", theme: "semicap_equipment", verdict: "STRONG_MATCH",
+            archetype_id: "UNDERESTIMATED_GROWTH_DISCONNECT", similarity_score: 0.88, matched_count: 4, total_characteristics: 5,
+            matched_characteristics: [{ id: "low_ev_s", observed: "3.57x" }, { id: "growth_adj_mult", observed: "0.316" }, { id: "vcp_coil", observed: "0.76" }],
+            anti_patterns: [], flags: [], price: 112.5, latest_quarter_end: "2026-09-30", data_source: "demo",
+            ev_to_sales: 3.57, growth_adj_multiple: 0.316, rule_of_40: 36.4, rev_yoy_pct: 16.5, rev_accel_pp: 5.4,
+            gross_margin_delta_bps: 185, op_margin_delta_bps: 260, rd_to_rev_pct: 11.8, fcf_margin_pct: 19.9, cash_to_debt: 4.5,
+            resid_alpha_20d_pct: 22.36, resid_alpha_60d_ann_pct: 52.8, beta_qqq_60d: 1.12, r2_vs_qqq_60d: 0.21,
+            drawdown_60d_pct: -11.4, rvol_20d: 1.41, vcp_coil_score: 0.76, foresee_bias: "BULLISH_ACCUMULATION", tactical_notices: ["BREAKOUT_COIL"], sec_url: "https://www.sec.gov/",
+          },
+          {
+            ticker: "ANET", pool: "ALPHA_LEADER", theme: "ai_networking", verdict: "PARTIAL_MATCH",
+            archetype_id: "UNDERESTIMATED_GROWTH_DISCONNECT", similarity_score: 0.74, matched_count: 4, total_characteristics: 5,
+            matched_characteristics: [{ id: "rule_of_40", observed: "85.1" }],
+            anti_patterns: [], flags: ["DISGUISED_QQQ_BETA"], price: 108.4, latest_quarter_end: "2026-09-30", data_source: "demo",
+            ev_to_sales: 14.2, growth_adj_multiple: 0.58, rule_of_40: 85.1, rev_yoy_pct: 24.5, rev_accel_pp: 1.8,
+            gross_margin_delta_bps: 90, op_margin_delta_bps: 180, rd_to_rev_pct: 14.0, fcf_margin_pct: 42.1, cash_to_debt: 18.0,
+            resid_alpha_20d_pct: 6.4, resid_alpha_60d_ann_pct: 24.0, beta_qqq_60d: 1.52, r2_vs_qqq_60d: 0.64,
+            drawdown_60d_pct: -3.2, rvol_20d: 1.05, vcp_coil_score: 0.54, foresee_bias: "NEUTRAL", tactical_notices: [], sec_url: "https://www.sec.gov/",
+          },
+          {
+            ticker: "SYM", pool: "FRONTIER", theme: "robotics_embodied_ai", verdict: "WEAK_OR_FAIL",
+            archetype_id: "FRONTIER_FUTURE_GROWTH_OPTIONALITY", similarity_score: 0.42, matched_count: 2, total_characteristics: 5,
+            matched_characteristics: [{ id: "rev_yoy", observed: "+31.0%" }],
+            anti_patterns: ["ANTI_SHARE_DILUTION"], flags: ["SHARE_DILUTION_ALERT"], price: 31.2, latest_quarter_end: "2026-09-30", data_source: "demo",
+            ev_to_sales: 6.1, growth_adj_multiple: 0.24, rule_of_40: 21.0, rev_yoy_pct: 31.0, rev_accel_pp: -4.2,
+            gross_margin_delta_bps: -120, op_margin_delta_bps: -90, rd_to_rev_pct: 14.5, fcf_margin_pct: -3.5, cash_to_debt: 1.8,
+            resid_alpha_20d_pct: -4.8, resid_alpha_60d_ann_pct: -12.4, beta_qqq_60d: 1.45, r2_vs_qqq_60d: 0.34,
+            drawdown_60d_pct: -24.5, rvol_20d: 1.22, vcp_coil_score: 0.74, foresee_bias: "COIL_CAUTION", tactical_notices: ["VCP_COIL"], sec_url: "https://www.sec.gov/",
+          },
+        ],
+      },
+    };
+  }
+
   function buildTriChamberDemo() {
     const n = 120;
     const dates = makeDates(n);
@@ -92,6 +279,7 @@
         { i: 48, title: "Veto Gate Triggered", detail: "Rotate Growth/Macro into Sanctuary", kind: "regime" },
         { i: 71, title: "Liquidity Restored", detail: "Re-deploy into Growth leaders", kind: "signal" },
       ],
+      intel: buildDemoIntel(),
     };
   }
 
@@ -191,6 +379,7 @@
       regimes: [{ id: "alpha", label: "Alpha Dispersion", mood: "expansion", spans: [[0, n - 1]] }],
       windows: [{ label: "OOS", start: 60, end: n - 1, kind: "oos" }],
       events: [],
+      intel: buildDemoIntel(),
     };
   }
 

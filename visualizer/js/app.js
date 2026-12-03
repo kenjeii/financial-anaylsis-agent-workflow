@@ -1,7 +1,7 @@
 /**
- * js/app.js — Tidepool Kinetic Strategy Visualizer Orchestrator
+ * js/app.js — MacroPulse v7.0 Tidepool Kinetic Intelligence Orchestrator
  * - Zero-server trace discovery (traces/manifest.js -> *.trace.js + js/demo.js + drag/drop JSON)
- * - Separated 3-view loop (renders ONLY active view canvas + deep-space sky for steady 60fps)
+ * - Separated 5-view architecture (Bounce, Garden, Intel, Alpha, Analytics; renders ONLY active canvas in RAF)
  * - Full keyboard shortcuts: Space, V, End, 1-5, M, Z (with <select> blur guard)
  */
 (function (global) {
@@ -14,7 +14,7 @@
     { name: "Sprint", barsPerSec: 16.0 },
     { name: "Fly", barsPerSec: 34.0 },
   ];
-  const VIEWS = ["bounce", "garden", "analytics"];
+  const VIEWS = ["bounce", "garden", "intel", "alpha", "analytics"];
 
   const state = {
     traces: [],
@@ -36,8 +36,11 @@
     views: {
       bounce: document.getElementById("view-bounce"),
       garden: document.getElementById("view-garden"),
+      intel: document.getElementById("view-intel"),
+      alpha: document.getElementById("view-alpha"),
       analytics: document.getElementById("view-analytics"),
     },
+    vetoBeacon: document.getElementById("veto-beacon"),
     btnSound: document.getElementById("btn-sound"),
     btnZen: document.getElementById("btn-zen"),
     btnPlay: document.getElementById("btn-play"),
@@ -56,10 +59,22 @@
     dropOverlay: document.getElementById("drop-overlay"),
   };
 
+  function setWhisper(text, isGold) {
+    els.whisper.textContent = text;
+    els.whisper.classList.toggle("gold", Boolean(isGold));
+  }
+
   const sky = new global.DeepSpaceSky(document.getElementById("sky-canvas"));
   const audio = new global.BounceAudio();
-  const bounce = new global.BounceArena(document.getElementById("bounce-canvas"), audio);
+  const bounce = new global.BounceArena(document.getElementById("bounce-canvas"), audio, setWhisper);
   const garden = new global.GardenView(document.getElementById("garden-canvas"));
+  const intelView = new global.IntelView(document.getElementById("intel-root"));
+  const alphaView = new global.AlphaView(
+    document.getElementById("alpha-scatter-canvas"),
+    document.getElementById("alpha-summary"),
+    document.getElementById("alpha-filters"),
+    document.getElementById("alpha-cards"),
+  );
   const analytics = new global.AnalyticsView(
     document.getElementById("analytics-canvas"),
     document.getElementById("bench-chips"),
@@ -106,6 +121,18 @@
     return out;
   }
 
+  function updateVetoBeacon(trace) {
+    if (!els.vetoBeacon) return;
+    const vetoes = (trace && trace.intel && trace.intel.macro && trace.intel.macro.vetoes) || [];
+    if (!vetoes.length) {
+      els.vetoBeacon.hidden = true;
+      return;
+    }
+    const codes = vetoes.map((v) => v.code).join("  ·  ");
+    els.vetoBeacon.textContent = `LIVE MACRO VETO (${vetoes.length}):  ${codes}  —  Inspect Intel ↗`;
+    els.vetoBeacon.hidden = false;
+  }
+
   function setActiveTrace(trace) {
     if (!trace || !trace.dates || !trace.dates.length) return;
     state.activeTrace = trace;
@@ -130,11 +157,15 @@
     els.anTitle.textContent = (trace.meta && trace.meta.title) || "Equity Journey & Drawdown Tide";
     els.anSub.textContent = (trace.meta && trace.meta.subtitle) || "";
 
+    updateVetoBeacon(trace);
     bounce.setTrace(trace);
     garden.setTrace(trace);
+    intelView.setTrace(trace);
+    alphaView.setTrace(trace);
     analytics.setTrace(trace);
     updateHUD(0);
     if (state.view === "analytics") analytics.draw(0);
+    if (state.view === "alpha") alphaView.resize();
   }
 
   function refreshSelect(selectId) {
@@ -177,19 +208,16 @@
     els.scrubberLabel.textContent = `${i + 1} / ${trace.dates.length}`;
   }
 
-  function setWhisper(text, isGold) {
-    els.whisper.textContent = text;
-    els.whisper.classList.toggle("gold", Boolean(isGold));
-  }
-
   function setView(viewName) {
     if (!VIEWS.includes(viewName)) return;
     state.view = viewName;
-    document.body.classList.toggle("view-analytics-active", viewName === "analytics");
+    const hideHud = viewName === "intel" || viewName === "alpha" || viewName === "analytics";
+    document.body.classList.toggle("hide-floating-hud", hideHud);
     els.tabs.forEach((t) => t.classList.toggle("active", t.dataset.view === viewName));
     VIEWS.forEach((v) => els.views[v].classList.toggle("active", v === viewName));
     if (viewName === "bounce") bounce.resize();
     if (viewName === "garden") garden.resize();
+    if (viewName === "alpha") alphaView.resize();
     if (viewName === "analytics") {
       analytics.resize();
       analytics.draw(state.barIdx);
@@ -250,6 +278,10 @@
     els.select.blur();
   });
 
+  if (els.vetoBeacon) {
+    els.vetoBeacon.addEventListener("click", () => setView("intel"));
+  }
+
   els.tabs.forEach((btn) => btn.addEventListener("click", () => setView(btn.dataset.view)));
   els.btnPlay.addEventListener("click", () => setPlaying(!state.playing));
   els.btnEnd.addEventListener("click", () => {
@@ -282,7 +314,6 @@
     }, 50);
   });
 
-  // JSON file input & drag-and-drop
   function ingestJsonText(text) {
     try {
       const parsed = JSON.parse(text);
@@ -344,6 +375,7 @@
     sky.resize();
     if (state.view === "bounce") bounce.resize();
     if (state.view === "garden") garden.resize();
+    if (state.view === "alpha") alphaView.resize();
     if (state.view === "analytics") {
       analytics.resize();
       analytics.draw(state.barIdx);
