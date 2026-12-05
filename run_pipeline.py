@@ -704,49 +704,43 @@ def main() -> int:
             paths["d"].write_text(d_text, encoding="utf-8")
 
     def compose_viral_bc_fallback(angle_obj: dict) -> tuple[str, str]:
-        """Deterministic viral-debate B/C fallback built from live bc_angle.viral_hooks (zero rate filler)."""
+        """Deterministic social event-discussion fallback built from ONE lead viral_hook (zero fake venting, zero roundup)."""
         hooks = angle_obj.get("viral_hooks") or []
         if not hooks:
             return GOOD_B, GOOD_C
         h0 = hooks[0]
         h1 = hooks[1] if len(hooks) > 1 else None
-        h2 = hooks[2] if len(hooks) > 2 else None
-        f0 = "，".join((h0.get("facts") or [])[:2]).replace("（", "，").replace("）", "")
-        f1 = "，".join((h1.get("facts") or [])[:2]).replace("（", "，").replace("）", "") if h1 else ""
-        f2 = "，".join((h2.get("facts") or [])[:2]).replace("（", "，").replace("）", "") if h2 else ""
-        # Strip any disallowed punctuation or unexpected English tokens safely
+
         def _clean(s: str) -> str:
-            for ch in ("：", "—", '"', "“", "”", ":", ";"):
+            for ch in ("：", "—", '"', "“", "”", ":", ";", "（", "）"):
                 s = s.replace(ch, "，")
-            return s.strip("，。 ")
+            return re.sub(r"，+", "，", s).strip("，。 ")
 
-        f0, f1, f2 = _clean(f0), _clean(f1), _clean(f2)
-        q0 = _clean(str(h0.get("debate_question") or "這場洗盤背後到底誰在控盤？"))
-        q1 = _clean(str((h1 or {}).get("debate_question") or "資金到底是真的撤出 AI，還是悄悄換去收過路費？"))
-        title = _clean(str(h0.get("topic") or "盤面劇本太不單純，先別急著接刀"))
+        facts0 = [_clean(x) for x in (h0.get("facts") or []) if x]
+        fact_open = facts0[0] if facts0 else "科技龍頭出現罕見的單日劇烈重估"
+        fact_mid = "，".join(facts0[1:3]) if len(facts0) > 1 else ""
+        q0 = _clean(str(h0.get("debate_question") or "市場現在定價的到底是估值修正，還是背後的權力重分配？"))
 
-        b_p1 = (
-            f"剛點開帳戶盯著紅綠數字，我心臟直接漏了一拍。{f0}。"
-            f"時間點巧到讓人背脊發涼，每次龍頭剛想喘口氣，監管風聲和拋壓就精準同時上門。{q0}"
+        contrast_line = ""
+        if h1 and h1.get("id") == "AI_BUBBLE_OR_ROTATION":
+            contrast_line = "反過來看，沒有地緣政治包袱的資安與電力基礎設施幾乎沒跟著崩，代表資金並沒有撤出 AI，只是在避開政治靶心。"
+
+        b_p1 = f"這兩天最耐人尋味的不是大盤漲跌，真正有意思的是{fact_open}。" + (f"同一時間再把周邊訊號擺在一起看，{fact_mid}。" if fact_mid else "")
+        b_p2 = (
+            "很多人第一反應是 AI 泡沫是不是終於要破了，但如果真的是需求消失，整個產業鏈應該一起倒下。"
+            + contrast_line
+            + "當一家公司獨吞了全球算力最肥的一塊利潤，不管是大國監管還是底下的雲端巨頭客戶，其實都有足夠動機聯手把它的定價權壓下來。"
         )
-        b_p2_parts = []
-        if f1:
-            b_p2_parts.append(f"更諷刺的畫面在另一邊，{f1}。{q1}")
-        if f2:
-            b_p2_parts.append(f"同時間場外也沒閒著，{f2}，喊信仰喊最大聲的華爾街機構翻臉比翻書還快。")
-        b_p2_parts.append(
-            "群組一堆人還在吵 AI 泡沫是不是終於要破，我看懂的是這盤劇本太髒，散戶衝進去只會幫大資金扛單。"
-            "我先把手機扣在桌上、下單的手徹底縮回來，等這波籌碼洗乾淨、領漲主線重新站穩再說。"
-        )
-        b_draft = f"# {title}\n\n{b_p1}\n\n{''.join(b_p2_parts)}\n\n以上純屬個人看盤碎念，不構成投資建議。\n"
+        b_p3 = f"與其把這波震盪當成單純的財報或估值問題，不如想想背後的角力。{q0}"
+        b_draft = f"{b_p1}\n\n{b_p2}\n\n{b_p3}\n"
+
         c_draft = (
-            f"剛點開帳戶我心臟直接漏一拍，{f0}。時間點巧成這樣，真有人信這只是正常回檔？"
-            + (f"隔壁{f1}，" if f1 else "")
-            + "AI 泡沫到底是裂了，還是華爾街和華府聯手把籌碼洗進別的賽道？我先縮手不扛單。"
+            f"這兩天最耐人尋味的是{fact_open}"
+            + (f"，{facts0[-1]}" if len(facts0) > 1 else "")
+            + f"。如果真是 AI 泡沫破裂，整條鏈應該一起倒，但資金顯然只是在避開監管靶心。{q0}"
         )
-        # Ensure length constraints cleanly; fall back to GOOD_B/GOOD_C if dynamic text falls out of range
-        b_body_len = len("".join(ln.strip() for ln in b_draft.splitlines() if ln.strip() and not ln.startswith("# ")))
-        if not (380 <= b_body_len <= 700) or not (110 <= len(c_draft) <= 210):
+        b_body_len = len("".join(ln.strip() for ln in b_draft.splitlines() if ln.strip()))
+        if not (240 <= b_body_len <= 650) or not (90 <= len(c_draft) <= 220):
             return GOOD_B, GOOD_C
         return b_draft, c_draft
 
@@ -758,10 +752,10 @@ def main() -> int:
             style_guide = (repo / "references/bc_style_guide.md").read_text(encoding="utf-8") if (repo / "references/bc_style_guide.md").exists() else ""
             angle = json.dumps(angle_obj, ensure_ascii=False)
             prompt = (
-                "Follow these strict editorial rules to write viral, high-engagement Traditional Chinese social media posts "
-                "Deliverable B (380-700 chars, ends with standalone 不構成投資建議。) and Deliverable C (110-210 chars, NO disclaimer), "
-                "separated by ---C---. ZERO boring interest-rate/Treasury/borrowing-cost boilerplate! "
-                "Lead with bc_angle.lead_angle and bc_angle.viral_hooks (AI bubble debate, Washington vs Nvidia chip politics, Wall Street ETF washout).\n\n"
+                "Write Deliverable B (240-650 chars, plain conversational paragraphs, NO heading, NO disclaimer) and "
+                "Deliverable C (90-220 chars, single paragraph, NO disclaimer) in Traditional Chinese, separated by ---C---. "
+                "CRITICAL: Write a natural human social media event-discussion post about ONE central event from bc_angle.lead_angle. "
+                "DO NOT pretend to vent emotions (no 剛打開帳戶, 心臟漏一拍, 摔滑鼠) and DO NOT list multiple assets like a disguised market report (<=3 numbers max).\n\n"
                 + voice_spec[:2200] + "\n\n" + style_guide[:2600] + "\n\nBC_ANGLE:\n" + angle
                 + ("\n\nFix these validator errors: " + errors if errors else "")
             )

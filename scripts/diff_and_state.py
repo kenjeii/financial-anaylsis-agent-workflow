@@ -1787,24 +1787,44 @@ def build_viral_hooks(
     if nvda_reg_news or (nvda_r1 is not None and nvda_r1 <= -4.0) or (nvda_idio5 is not None and nvda_idio5 <= -5.0):
         facts = []
         if nvda_r1 is not None:
-            facts.append(f"NVDA 單日 {nvda_r1:+.1f}%")
+            facts.append(f"Nvidia 單日下跌 {abs(nvda_r1):.1f}%" if nvda_r1 < 0 else f"Nvidia 單日上漲 {nvda_r1:.1f}%")
         if nvda_idio20 is not None and nvda_idio20 <= -8.0:
-            facts.append(f"近 20 天跑輸半導體板塊高達 {abs(nvda_idio20):.1f}%")
+            facts.append(f"扣掉大盤和半導體板塊的影響，過去 20 天自己還多跌了約 {abs(nvda_idio20):.0f}%")
         elif nvda_idio5 is not None and nvda_idio5 <= -4.0:
-            facts.append(f"這 5 天光個股自身賣壓就吃掉 {abs(nvda_idio5):.1f}%")
+            facts.append(f"扣掉大盤和板塊的影響，這 5 天自身還多跌了約 {abs(nvda_idio5):.0f}%")
         elif nvda_dd is not None and nvda_dd <= -15.0:
-            facts.append(f"已從 60 日高點蒸發 {abs(nvda_dd):.1f}%")
-        if nvda_reg_news:
-            facts.append(f"同時間爆出監管與出口消息（{nvda_reg_news[0][:68]}）")
+            facts.append(f"距離 60 日高點已回撤 {abs(nvda_dd):.0f}%")
+        # Translate raw English headlines into neutral, accurately attributed Chinese event facts
+        reg_blob = " ".join(nvda_reg_news).lower()
+        has_export = bool(re.search(r"export|restrict|\bban\b", reg_blob))
+        has_mellanox = "mellanox" in reg_blob
+        has_antitrust = bool(re.search(r"antitrust|probe|investigat|\bdoj\b", reg_blob))
+        reg_events = []
+        if has_export:
+            reg_events.append("美國新的晶片出口規則")
+        if has_mellanox:
+            # Mellanox approval conditions were imposed by China's market regulator in 2020, NOT Washington
+            reg_events.append("Mellanox 收購案當年在中國過關時附帶的條件被重新翻出")
+        if has_antitrust and not has_mellanox:
+            reg_events.append("新的反壟斷審查消息")
+        if reg_events:
+            facts.append("同一時間接連傳出" + "，以及".join(reg_events))
+
+        if has_export and has_mellanox:
+            topic = "Nvidia 是不是已經被夾在中美之間當籌碼"
+            question = (
+                "一邊是美國新的出口規則，一邊是 Mellanox 舊案在中國的審批條件被翻出，"
+                "Nvidia 跌的到底是估值，還是它已經變成中美兩邊喊價的籌碼？"
+            )
+        else:
+            topic = "Nvidia 跌的是估值，還是政治風險"
+            question = "Nvidia 這波跌幅遠超同業，市場在定價的到底是估值過高，還是越來越難預測的政策風險？"
         hooks.append({
             "id": "WASHINGTON_VS_NVDA_CHOKE",
             "score": 98 if (nvda_reg_news or (nvda_r1 is not None and nvda_r1 <= -5.0)) else 86,
-            "topic": "華府刻意卡死 Nvidia 還是 AI 霸權換人做",
+            "topic": topic,
             "facts": facts,
-            "debate_question": (
-                "每次晶片龍頭剛要喘口氣，出口新規和陳年反壟斷舊帳就精準同時冒出來，"
-                "這真的是單純估值太貴，還是華府刻意壓低輝達定價權、逼算力版圖重分配？"
-            ),
+            "debate_question": question,
             "news_anchors": nvda_reg_news[:2],
         })
 
@@ -1832,15 +1852,15 @@ def build_viral_hooks(
         if grid_r5 is not None and grid_r5 >= 4.0:
             facts.append(f"電力電網板塊 5 天飆漲 {grid_r5:+.1f}%")
         if cisa_hits:
-            facts.append(f"美國網安局剛丟出高危漏洞通報（{cisa_hits[0][:64]}）")
+            facts.append("美國網安局同期又新增已遭利用的高危漏洞")
         hooks.append({
             "id": "AI_BUBBLE_OR_ROTATION",
             "score": 95 if (nvda_r1 is not None and nvda_r1 <= -4.0 and cibr_r5 is not None and cibr_r5 >= 8.0) else 84,
             "topic": "AI 泡沫到底破了沒，還是熱錢偷跑去收過路費",
             "facts": facts,
             "debate_question": (
-                "大家都在吵 AI 泡沫是不是終於要爆了，但真錢根本沒離開 AI，"
-                "而是從講故事的算力硬體，悄悄撤進誰都躲不掉的資安與電力過路費？"
+                "如果 AI 泡沫真的破了，資金應該全面撤出，"
+                "為什麼同一時間資安和電力反而有人買？這是泡沫破裂，還是資金在 AI 內部換位置？"
             ),
             "news_anchors": cisa_hits[:2],
         })
@@ -1853,19 +1873,20 @@ def build_viral_hooks(
     if (v3d is not None and v3d <= -500.0) or (btc_r5 is not None and btc_r5 <= -10.0):
         facts = []
         if ibit_m is not None and ibit_m <= -150.0:
-            facts.append(f"BlackRock 的 IBIT 光一天就倒貨 {abs(ibit_m):.1f} 百萬美元")
+            # ETF outflow = investor redemptions, NOT the issuer choosing to dump
+            facts.append(f"BlackRock 旗下的 IBIT 單日遭贖回約 {abs(ibit_m) / 100.0:.1f} 億美元")
         if v3d is not None and v3d <= -300.0:
-            facts.append(f"美國 BTC ETF 已驗證三天累計出逃 {abs(v3d) / 1000.0:.2f} 十億美元")
+            facts.append(f"美國 BTC 現貨 ETF 三天累計淨流出約 {abs(v3d) / 100.0:.1f} 億美元")
         if btc_r5 is not None:
-            facts.append(f"BTC 五天直接蒸發 {abs(btc_r5):.1f}%")
+            facts.append(f"BTC 五天下跌 {abs(btc_r5):.0f}%")
         hooks.append({
             "id": "WALL_STREET_BTC_LIQUIDATION",
             "score": 92 if (v3d is not None and v3d <= -800.0) else 82,
-            "topic": "華爾街喊數位黃金喊最大聲，背後卻精準倒貨洗盤",
+            "topic": "華爾街把 BTC 帶進主流，現在也帶頭離場",
             "facts": facts,
             "debate_question": (
-                "當初把 BTC 捧上天的是華爾街，現在一天倒出上億美元把槓桿全洗光的人也是機構，"
-                "這到底是信仰破滅，還是大資金聯手逼散戶交出帶血籌碼？"
+                "當初讓 BTC 走進一般人帳戶的是華爾街的 ETF，現在帶頭撤的也是這批資金，"
+                "這是信仰退潮，還是機構資金本來就只是過客？"
             ),
             "news_anchors": [],
         })
@@ -1881,7 +1902,7 @@ def build_viral_hooks(
                     "id": "FED_HIKE_SHOCK_TRAP",
                     "score": 80,
                     "topic": "科技跟幣圈都在流血，預測市場卻押注 96% 還要升息",
-                    "facts": [f"Polymarket 押注升息機率高達 {prob:.1f}%（{title[:55]}）"],
+                    "facts": [f"預測市場押注下次會議升息的機率高達 {prob:.0f}%"],
                     "debate_question": (
                         "科技股和 BTC 都跌成這樣了，賭盤卻用超過九成機率押注還要硬升息，"
                         "到底是市場集體瘋了，還是華府打算用緊縮強行戳破 AI 泡沫？"
@@ -1991,20 +2012,18 @@ def compute_bc_angle(
         "do_not_leak_thresholds": extract_leakable_thresholds(trigger_distances),
         "instruction": {
             "VIRAL_DEBATE_HOOK": (
-                "DROP ALL BORING RATE/BOND/TREASURY LECTURES. Open directly with today's hottest market mystery or power struggle "
-                "(e.g. AI bubble cracking vs rotation, Washington export/antitrust pressure targeting Nvidia, or Wall Street BlackRock ETF dumping on retail). "
-                "Anchor with 2-3 brutal real numbers from lead_angle/viral_hooks, pose a sharp, provocative speculation/debate question that makes readers stop scrolling, "
-                "and keep first-person skin-in-the-game energy."
+                "Write Deliverable B as a natural, sharp social media event-discussion post (like a viral Threads / X post), "
+                "NOT a market report and NOT fake emotional trader venting. Pick ONE central event from lead_angle "
+                "(e.g. Nvidia caught between US export rules and old Mellanox scrutiny, or the AI bubble vs power/security shift), "
+                "use at most 1-2 numbers, unpack the deeper political/industry motive in plain human prose, and close with a genuine debate question."
             ),
-            "MACRO_SHOCK_WARNING": "Open with raw, colloquial account pain (blood pressure, hand about to click, app slammed shut), then expose who is actually dumping behind the scenes with dramatic dollar/scale facts. ZERO dry interest-rate or Treasury boilerplate.",
-            "AI_POWER_SHIFT": "Open with a biting take on the AI bubble debate or how a bottleneck/regulator just ambushed big tech, backed by concrete market numbers.",
-            "QUIET_CONTRARIAN": "Open with a deadpan 'this tape is absurd' reaction, then expose one sharp tech/crypto divergence. NEVER lecture on bond yields or write a boring economic report.",
+            "MACRO_SHOCK_WARNING": "Write a calm, sharp social media post unpacking the single biggest institutional move today (e.g. ETF redemptions) and what it reveals about big-money behavior. No fake tantrums, no multi-asset recap.",
+            "AI_POWER_SHIFT": "Write an insightful social media discussion post about ONE tech/AI power shift today, unpacking who actually holds leverage and why.",
+            "QUIET_CONTRARIAN": "Write a conversational observation on one overlooked market contradiction today without hyping a crash or listing stats.",
         }[mode],
         "anti_parroting": (
-            "Few-shot examples in bc_style_guide.md are fictional tone-only specimens. "
-            "Never reuse their sentence skeletons or dry rate/Treasury/borrowing-cost filler. "
-            "Build the post around today's lead_angle and viral_hooks so it sparks genuine debate "
-            "(AI bubble, Washington vs Nvidia chip politics, Wall Street institutional traps)."
+            "NEVER pretend to vent emotions (no 剛打開帳戶, 心臟漏一拍, 摔滑鼠, 手機扣桌上, 縮手不扛單) and NEVER list 4-5 assets like a disguised daily briefing. "
+            "Focus Deliverable B on ONE event, write like a thoughtful human starting a discussion on X/Threads, and use <= 3 numbers total."
         ),
     }
 
@@ -2048,17 +2067,17 @@ def validate_bc_files(
     c_body = c_raw.strip()
     b_chars, c_chars = len(b_body), len(c_body)
 
-    if not (380 <= b_chars <= 700):
-        errors.append(f"B character count {b_chars} outside 380-700")
+    if not (240 <= b_chars <= 650):
+        errors.append(f"B character count {b_chars} outside 240-650")
     if c_chars > 280:
         errors.append(f"C character count {c_chars} over hard cap 280")
-    elif not (110 <= c_chars <= 210):
-        errors.append(f"C character count {c_chars} outside recommended 110-210")
+    elif not (90 <= c_chars <= 220):
+        errors.append(f"C character count {c_chars} outside recommended 90-220")
 
-    # Hook punchiness check: first sentence of B should be <= 45 chars
+    # Hook punchiness check: first sentence of B should be <= 55 chars
     first_sentence = re.split(r"[。！？]", b_body, maxsplit=1)[0] if b_body else ""
-    if len(first_sentence) > 45:
-        errors.append(f"B opening sentence too long ({len(first_sentence)} chars > 45); sharpen the hook")
+    if len(first_sentence) > 55:
+        errors.append(f"B opening sentence too long ({len(first_sentence)} chars > 55); sharpen the hook")
 
     # v3.0.4: the H1 title must not be recycled as sentence 1.
     if headings and first_sentence.strip():
@@ -2090,6 +2109,12 @@ def validate_bc_files(
         "沒有得到底層的確認", "別人想脫手的流動性", "把動作卡在",
         "讓帳戶留在旁邊", "近期平均成本", "差點認錯方向",
         "我需要重新審視自己的判斷",
+        # v7.3 Ban fake theatrical AI venting & disguised-recap transitions
+        "剛打開帳戶", "剛點開帳戶", "剛開帳戶", "剛把看盤軟體", "剛點開看盤軟體",
+        "心臟直接漏一拍", "心臟漏一拍", "心臟漏了一拍", "心跳先撞到喉嚨",
+        "差點把滑鼠", "手機扣在桌上", "下單的手縮回來", "下單的手徹底縮回來",
+        "氣到去翻帳本", "替華爾街扛單", "替人扛單", "劇本太髒", "背脊發涼",
+        "更魔幻的畫面在隔壁", "同時間場外也沒閒著",
     ]
     combined_lower = (b_body + " " + c_body).lower()
     for label, terms in [("jargon", jargon), ("privacy", privacy), ("cliche", cliches)]:
@@ -2097,12 +2122,12 @@ def validate_bc_files(
             if term.lower() in combined_lower:
                 errors.append(f"{label} blacklist hit: {term}")
 
-    # v3.0.2 first-person skin-in-the-game anchor
-    first_person_anchors = ["我", "手上", "帳戶", "部位", "心臟"]
-    for label, text in [("B", b_body), ("C", c_body)]:
-        hits = [anchor for anchor in first_person_anchors if anchor in text]
-        if not hits:
-            errors.append(f"{label} missing first-person skin-in-the-game anchor")
+    # v7.3 Anti-disguised-report guard on B: a social discussion post argues ONE thesis, not a 6-number market roundup
+    pct_hits_b = re.findall(r"\d+(?:\.\d+)?%", b_body)
+    if len(pct_hits_b) > 3:
+        errors.append(
+            f"B reads like a disguised market report ({len(pct_hits_b)} percentage stats > 3); keep <=3 numbers and focus on ONE event discussion"
+        )
 
     # v3.0.2 anti-parroting: copied few-shot skeletons are forbidden
     parrot_patterns = [
@@ -2170,16 +2195,7 @@ def validate_bc_files(
             if ch in text:
                 errors.append(f"{label} banned punctuation: {ch}")
 
-    ending = "不構成投資建議。"
-    if not b_body.rstrip().endswith(ending):
-        errors.append("B must end with a non-advice disclaimer containing 不構成投資建議。")
-
-    # v3.0.3: the disclaimer must be its own final paragraph, not glued to the last joke
-    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", b_raw.strip()) if p.strip()]
-    if paragraphs:
-        last_para = paragraphs[-1]
-        if not re.fullmatch(r"[^。！？\n]{0,60}不構成投資建議。", last_para):
-            errors.append("B disclaimer must be a standalone final paragraph separated by a blank line")
+    # v7.3: Deliverable B is a native social media event-discussion post (no forced newsletter disclaimer).
     if "不構成投資建議" in c_body or "免責聲明" in c_body:
         errors.append("C must not contain a disclaimer")
     if any(

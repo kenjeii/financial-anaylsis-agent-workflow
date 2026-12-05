@@ -44,16 +44,14 @@ SYMBOL_BASE = {
     "LQD": 111.2, "IBIT": 61.5, "TSM": 312.4, "BTC/USD": 59934.3,
 }
 
-GOOD_B = """# 輝達又被精準狙擊，AI 泡沫真的裂了嗎
+GOOD_B = """這兩天關於 Nvidia 的兩則消息放在一起看，其實比股價單日回檔更有意思。一邊是執行長出面回應美國最新的晶片出口限制，另一邊是當年收購 Mellanox 時在中國留下的審批附加條件突然又被翻出來討論。
 
-剛點開看盤軟體我心臟直接漏一拍，NVDA 那格我盯了三次。它現在還從高點回撤三成四，震盪率高到一百二十五，每次晶片龍頭剛想喘口氣，出口規則和陳年反壟斷舊帳就剛好一起浮出水面。我忍不住懷疑，華府是不是根本不想讓單一民間巨頭捏住全球算力咽喉，乾脆用監管消息把定價權打下來？
+很多人第一反應是 AI 泡沫是不是終於要破了，但如果真的是終端算力需求消失，整條半導體跟基礎設施應該一起倒下才對。現實卻是扣掉大盤與同業之後，賣壓幾乎全集中在 Nvidia 自己身上，反倒是沒有地緣包袱的電力與資安還在悄悄走強。當一家公司獨吞了 AI 時代最肥的一塊利潤，華府不想讓高階算力外流、北京想拿舊案找籌碼、連底下的雲端巨頭客戶都巴不得有人幫自己砍價。
 
-更荒謬的畫面在隔壁，群組全在吵 AI 泡沫要破了，結果資安板塊反而逆勢大漲，美國網安局剛丟出九個已經被利用的漏洞警報，華爾街甚至趁亂調高資安巨頭目標價。熱錢根本沒離開 AI，只是從講算力神話的硬體撤出來，跑去收誰都躲不掉的資安與電力過路費。另一邊三天 BTC ETF 淨流出十一點三億美元，喊數位黃金喊最大聲的華爾街機構翻臉比翻書還快，連黃金都跟著一起晃。這盤劇本太髒，我先把下單的手縮回來，手機扣在桌上不替大資金扛單，等晶片龍頭消化完監管圍剿、站回二十日均線再說。
-
-以上純屬個人看盤碎念，不構成投資建議。
+當牌桌上所有大玩家都有默契不想讓你繼續獨大時，財報再好也很難維持過去的壟斷溢價。現在市場在重估的，究竟是 AI 泡沫，還是超級壟斷者避不開的政治天花板？
 """
 
-GOOD_C = "剛打開帳戶我心臟直接漏一拍，NVDA 從高點掉了 34.5%，每次剛想反彈就撞上出口新規和反壟斷風聲，真有人信這只是巧合？全市場喊 AI 泡沫破了，隔壁資安板塊卻借漏洞警報逆勢走強，三天 BTC ETF 還倒出十一點三億美元。這盤劇本太髒，我先縮手不替華爾街扛單。"
+GOOD_C = "這兩天 Nvidia 的新聞時間點很耐人尋味，美國剛推新的晶片出口規則，當年收購 Mellanox 在中國附帶的審批舊帳也同時被翻出來。如果真是 AI 泡沫破裂，整條產業鏈應該一起倒，但賣壓明顯集中在它自己身上。市場現在殺的到底是 AI 需求，還是大國與巨頭客戶聯手壓制壟斷溢價？"
 
 A_TEMPLATE = """# 宏觀、跨資產與 AI 情報簡報 — {date}
 
@@ -910,6 +908,23 @@ def v7_logic_audit_tests() -> dict:
     checks["rate_boilerplate_rejected_by_bc_validator"] = (
         not res_boring["passed"]
         and any("rate/macro boilerplate overload" in e for e in res_boring["errors"])
+    )
+
+    with tempfile.TemporaryDirectory() as td_ai:
+        p_b2 = Path(td_ai) / "b2.md"
+        p_c2 = Path(td_ai) / "c2.md"
+        fake_drama_b = (
+            "剛打開帳戶看到 NVDA 跌 7.8%，我心臟直接漏一拍，差點把滑鼠砸了。"
+            "資安漲 13.6%，電力漲 4.5%，BTC 跌 25.3%，納指跌 2.6%，黃金漲 1.2%。"
+            "這盤劇本太髒，我先把手機扣在桌上不替華爾街扛單。" * 2
+        )
+        p_b2.write_text(fake_drama_b, encoding="utf-8")
+        p_c2.write_text(GOOD_C, encoding="utf-8")
+        res_drama = validate_bc_files(p_b2, p_c2, None)
+    checks["fake_venting_and_data_dump_rejected"] = (
+        not res_drama["passed"]
+        and any("cliche blacklist hit" in e for e in res_drama["errors"])
+        and any("disguised market report" in e for e in res_drama["errors"])
     )
 
     return {"pass": all(checks.values()), "checks": checks, "observed": observed}
