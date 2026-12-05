@@ -44,16 +44,16 @@ SYMBOL_BASE = {
     "LQD": 111.2, "IBIT": 61.5, "TSM": 312.4, "BTC/USD": 59934.3,
 }
 
-GOOD_B = """# 手停在按下之前，先把帳翻一遍
+GOOD_B = """# 輝達又被精準狙擊，AI 泡沫真的裂了嗎
 
-剛把看盤軟體關掉又打開，我盯著 NVDA 那格看了三次，手心有點黏。它現在還從高點掉三成四，震盪率高到一百二十五，我手指停在加碼鍵上，心跳先撞到喉嚨。納指昨天紅了一點八，群組已經在喊轉機，我差點就跟了。
+剛點開看盤軟體我心臟直接漏一拍，NVDA 那格我盯了三次。它現在還從高點回撤三成四，震盪率高到一百二十五，每次晶片龍頭剛想喘口氣，出口規則和陳年反壟斷舊帳就剛好一起浮出水面。我忍不住懷疑，華府是不是根本不想讓單一民間巨頭捏住全球算力咽喉，乾脆用監管消息把定價權打下來？
 
-氣到去翻帳本，三天 BTC ETF 淨流出十一點三億美元，前一天還被當成轉正的數字，補齊後其實又是流出。更扯的是，用來吸閒錢的機制只剩五點七億美元，穩定幣七天又少了九點八億美元，連拿來壓驚的黃金都從高點掉了一成八。TSMC 營收年增 59.7%、開源模型又刷屏，聽起來很熱，但我查到九個已經被利用的漏洞，資安通告還在增加。明天那場聽證會沒開完之前，我先把下單的手縮回來，手機扣在桌上又忍不住翻回去看那根紅K，越看越涼，連晚餐都懶得點。今晚我把滑鼠推遠一點，還是忍不住又刷新一次報價。等錢真的回來、股價站回二十日均線再說。
+更荒謬的畫面在隔壁，群組全在吵 AI 泡沫要破了，結果資安板塊反而逆勢大漲，美國網安局剛丟出九個已經被利用的漏洞警報，華爾街甚至趁亂調高資安巨頭目標價。熱錢根本沒離開 AI，只是從講算力神話的硬體撤出來，跑去收誰都躲不掉的資安與電力過路費。另一邊三天 BTC ETF 淨流出十一點三億美元，喊數位黃金喊最大聲的華爾街機構翻臉比翻書還快，連黃金都跟著一起晃。這盤劇本太髒，我先把下單的手縮回來，手機扣在桌上不替大資金扛單，等晶片龍頭消化完監管圍剿、站回二十日均線再說。
 
 以上純屬個人看盤碎念，不構成投資建議。
 """
 
-GOOD_C = "剛開看盤軟體又關掉，我盯著 NVDA 那格看了兩次，現在還從高點掉 34.5%，抖動率高到 125%，手差點按下去。翻帳本才看到三天 BTC ETF 流出十一點三億美元，用來吸閒錢的地方也只剩五點七億美元。TSMC 營收很猛、開源模型又刷屏？明天聽證會還沒開，我先把手機扣在桌上。"
+GOOD_C = "剛打開帳戶我心臟直接漏一拍，NVDA 從高點掉了 34.5%，每次剛想反彈就撞上出口新規和反壟斷風聲，真有人信這只是巧合？全市場喊 AI 泡沫破了，隔壁資安板塊卻借漏洞警報逆勢走強，三天 BTC ETF 還倒出十一點三億美元。這盤劇本太髒，我先縮手不替華爾街扛單。"
 
 A_TEMPLATE = """# 宏觀、跨資產與 AI 情報簡報 — {date}
 
@@ -873,6 +873,43 @@ def v7_logic_audit_tests() -> dict:
         and "RECOVERING_FROM_60D_DRAWDOWN" in rec_ver["flags"]
         and knife_ver["deterministic_verdict"] == "PARTIAL_MATCH"
         and "ACTIVE_FALLING_KNIFE_20D" in knife_ver["flags"]
+    )
+
+    # 5. v7.2 Viral Social Media Hook Engine & Rate-Boilerplate Guard
+    from scripts.diff_and_state import build_viral_hooks, validate_bc_files
+
+    vh = build_viral_hooks(
+        alpaca={"tickers": {
+            "NVDA": {"ret_1d_pct": -7.81, "ret_5d_pct": -7.5, "drawdown_60d_pct": -28.0},
+            "CIBR": {"ret_1d_pct": 0.66, "ret_5d_pct": 13.59},
+            "BTC/USD": {"ret_1d_pct": -2.16, "ret_5d_pct": -26.06},
+        }},
+        btc_summary={"validation_status": "VERIFIED", "verified_3d_m": -1061.1, "details": {"ibit_m": -528.4}},
+        new_signals=[{"title": "CISA KEV: CVE-2026-34486 Tomcat RCE", "source": "CISA KEV"}],
+        alpaca_news=[{"headline": "NVIDIA CEO Comments on New Chip Export Rules", "symbols": ["NVDA"]}],
+    )
+    vh_ids = [h["id"] for h in vh]
+    checks["viral_hooks_prioritize_nvda_and_ai_bubble"] = (
+        "WASHINGTON_VS_NVDA_CHOKE" in vh_ids
+        and "AI_BUBBLE_OR_ROTATION" in vh_ids
+        and "WALL_STREET_BTC_LIQUIDATION" in vh_ids
+    )
+
+    with tempfile.TemporaryDirectory() as td_bc:
+        p_b = Path(td_bc) / "b.md"
+        p_c = Path(td_bc) / "c.md"
+        boring_b = (
+            "# 利率又往上走了一點\n\n"
+            + "我打開帳戶看了一下今天的美債殖利率跟借款成本，發現財政部搬走兩百多億，用來吸閒錢的池子也變小。" * 6
+            + "\n\n以上純屬個人看盤碎念，不構成投資建議。\n"
+        )
+        boring_c = "我打開帳戶看今天美債殖利率和借款成本，財政部搬走兩百多億美元，吸閒錢的池子又縮水了，所以我決定繼續觀察總體經濟走勢再慢慢調整部位。" * 1
+        p_b.write_text(boring_b, encoding="utf-8")
+        p_c.write_text(boring_c, encoding="utf-8")
+        res_boring = validate_bc_files(p_b, p_c, None)
+    checks["rate_boilerplate_rejected_by_bc_validator"] = (
+        not res_boring["passed"]
+        and any("rate/macro boilerplate overload" in e for e in res_boring["errors"])
     )
 
     return {"pass": all(checks.values()), "checks": checks, "observed": observed}

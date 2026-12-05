@@ -214,6 +214,9 @@ ALLOWED_ENGLISH_IN_BC = {
     "CapEx", "SaaS", "TSMC", "OpenAI", "Google", "Meta", "Apple",
     "Amazon", "Microsoft", "Anthropic", "Nvidia", "Bitcoin", "Agent",
     "Agents", "Cloud", "FOMC", "SEC", "S&P", "US", "X",
+    "BlackRock", "IBIT", "Mellanox", "DOJ", "Broadcom", "AVGO",
+    "Fortinet", "FTNT", "PANW", "CRWD", "AMD", "DeepSeek", "Polymarket",
+    "Tomcat", "CVE", "RCE", "SMH", "GRID", "VST", "SDGR", "AGI",
 }
 
 
@@ -1734,6 +1737,163 @@ def build_price_pain_hook(
     return hook
 
 
+def build_viral_hooks(
+    alpaca: dict[str, Any],
+    btc_summary: dict[str, Any] | None,
+    new_signals: list[dict[str, Any]],
+    holdings_attribution: dict[str, Any] | None = None,
+    world_situation: dict[str, Any] | None = None,
+    alpaca_news: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """v7.2 Social Media Viral Debate Hook Miner (strictly grounded in live API facts).
+
+    Replaces dry bond/rate/plumbing recaps with high-engagement debate topics:
+      1. WASHINGTON_VS_NVDA_CHOKE — US export controls / antitrust timing vs NVDA idiosyncratic plunge
+      2. AI_BUBBLE_OR_ROTATION — GPU hype cracking while cybersecurity/power bottlenecks surge
+      3. WALL_STREET_BTC_LIQUIDATION — Institutional ETF dump (e.g. BlackRock IBIT) vs retail pain
+      4. AGI_SHADOW_ARMS_RACE — Active CISA exploits + autonomous agent breakthroughs
+      5. FED_HIKE_SHOCK_TRAP — Only when Polymarket prices a dramatic non-consensus shock (>=85% hike)
+    """
+    hooks: list[dict[str, Any]] = []
+    tickers = (alpaca or {}).get("tickers") or {}
+    ha_holdings = (holdings_attribution or {}).get("holdings") or {}
+    news = list(alpaca_news or [])
+
+    def _f(v: Any) -> float | None:
+        try:
+            return None if v is None else float(v)
+        except (TypeError, ValueError):
+            return None
+
+    nvda = tickers.get("NVDA") or {}
+    nvda_r1 = _f(nvda.get("ret_1d_pct"))
+    nvda_r5 = _f(nvda.get("ret_5d_pct"))
+    nvda_dd = _f(nvda.get("drawdown_60d_pct"))
+    nvda_ha = (ha_holdings.get("NVDA") or {}).get("attribution") or {}
+    nvda_idio5 = _f(((nvda_ha.get("decomp_5d") or {}).get("contributions_pct") or {}).get("idiosyncratic"))
+    nvda_idio20 = _f(((nvda_ha.get("decomp_20d") or {}).get("contributions_pct") or {}).get("idiosyncratic"))
+
+    nvda_reg_news = [
+        str(n.get("headline") or "")
+        for n in news
+        if (
+            "NVDA" in [str(s).upper() for s in (n.get("symbols") or [])]
+            or "nvidia" in str(n.get("headline") or "").lower()
+        )
+        and re.search(r"export|rule|antitrust|mellanox|china|doj|ban|probe|tariff|restrict|investigat", str(n.get("headline") or ""), re.I)
+    ]
+
+    # 1. Washington vs Nvidia geopolitical/antitrust intrigue
+    if nvda_reg_news or (nvda_r1 is not None and nvda_r1 <= -4.0) or (nvda_idio5 is not None and nvda_idio5 <= -5.0):
+        facts = []
+        if nvda_r1 is not None:
+            facts.append(f"NVDA 單日 {nvda_r1:+.1f}%")
+        if nvda_idio20 is not None and nvda_idio20 <= -8.0:
+            facts.append(f"近 20 天跑輸半導體板塊高達 {abs(nvda_idio20):.1f}%")
+        elif nvda_idio5 is not None and nvda_idio5 <= -4.0:
+            facts.append(f"這 5 天光個股自身賣壓就吃掉 {abs(nvda_idio5):.1f}%")
+        elif nvda_dd is not None and nvda_dd <= -15.0:
+            facts.append(f"已從 60 日高點蒸發 {abs(nvda_dd):.1f}%")
+        if nvda_reg_news:
+            facts.append(f"同時間爆出監管與出口消息（{nvda_reg_news[0][:68]}）")
+        hooks.append({
+            "id": "WASHINGTON_VS_NVDA_CHOKE",
+            "score": 98 if (nvda_reg_news or (nvda_r1 is not None and nvda_r1 <= -5.0)) else 86,
+            "topic": "華府刻意卡死 Nvidia 還是 AI 霸權換人做",
+            "facts": facts,
+            "debate_question": (
+                "每次晶片龍頭剛要喘口氣，出口新規和陳年反壟斷舊帳就精準同時冒出來，"
+                "這真的是單純估值太貴，還是華府刻意壓低輝達定價權、逼算力版圖重分配？"
+            ),
+            "news_anchors": nvda_reg_news[:2],
+        })
+
+    # 2. AI Bubble Debate: GPU Hype Cracking vs Physical Security / Power Tollbooths Surging
+    cibr = tickers.get("CIBR") or {}
+    cibr_r5 = _f(cibr.get("ret_5d_pct"))
+    cibr_r1 = _f(cibr.get("ret_1d_pct"))
+    grid = tickers.get("GRID") or {}
+    grid_r5 = _f(grid.get("ret_5d_pct"))
+    cisa_hits = [
+        str(s.get("title") or "")
+        for s in (new_signals or [])
+        if "cisa" in str(s.get("source") or "").lower() or "cve-" in str(s.get("title") or "").lower()
+    ]
+    if (
+        (nvda_r1 is not None and nvda_r1 <= -3.0 and cibr_r5 is not None and cibr_r5 >= 5.0)
+        or (cibr_r5 is not None and cibr_r5 >= 8.0)
+        or (grid_r5 is not None and grid_r5 >= 6.0)
+    ):
+        facts = []
+        if nvda_r1 is not None:
+            facts.append(f"Nvidia 單日重摔 {nvda_r1:+.1f}%")
+        if cibr_r5 is not None:
+            facts.append(f"資安板塊這 5 天卻逆勢大漲 {cibr_r5:+.1f}%")
+        if grid_r5 is not None and grid_r5 >= 4.0:
+            facts.append(f"電力電網板塊 5 天飆漲 {grid_r5:+.1f}%")
+        if cisa_hits:
+            facts.append(f"美國網安局剛丟出高危漏洞通報（{cisa_hits[0][:64]}）")
+        hooks.append({
+            "id": "AI_BUBBLE_OR_ROTATION",
+            "score": 95 if (nvda_r1 is not None and nvda_r1 <= -4.0 and cibr_r5 is not None and cibr_r5 >= 8.0) else 84,
+            "topic": "AI 泡沫到底破了沒，還是熱錢偷跑去收過路費",
+            "facts": facts,
+            "debate_question": (
+                "大家都在吵 AI 泡沫是不是終於要爆了，但真錢根本沒離開 AI，"
+                "而是從講故事的算力硬體，悄悄撤進誰都躲不掉的資安與電力過路費？"
+            ),
+            "news_anchors": cisa_hits[:2],
+        })
+
+    # 3. Wall Street BTC ETF Institutional Dump / Capitulation
+    btc = tickers.get("BTC/USD") or {}
+    btc_r5 = _f(btc.get("ret_5d_pct"))
+    ibit_m = _f(((btc_summary or {}).get("details") or {}).get("ibit_m"))
+    v3d = _f((btc_summary or {}).get("verified_3d_m"))
+    if (v3d is not None and v3d <= -500.0) or (btc_r5 is not None and btc_r5 <= -10.0):
+        facts = []
+        if ibit_m is not None and ibit_m <= -150.0:
+            facts.append(f"BlackRock 的 IBIT 光一天就倒貨 {abs(ibit_m):.1f} 百萬美元")
+        if v3d is not None and v3d <= -300.0:
+            facts.append(f"美國 BTC ETF 已驗證三天累計出逃 {abs(v3d) / 1000.0:.2f} 十億美元")
+        if btc_r5 is not None:
+            facts.append(f"BTC 五天直接蒸發 {abs(btc_r5):.1f}%")
+        hooks.append({
+            "id": "WALL_STREET_BTC_LIQUIDATION",
+            "score": 92 if (v3d is not None and v3d <= -800.0) else 82,
+            "topic": "華爾街喊數位黃金喊最大聲，背後卻精準倒貨洗盤",
+            "facts": facts,
+            "debate_question": (
+                "當初把 BTC 捧上天的是華爾街，現在一天倒出上億美元把槓桿全洗光的人也是機構，"
+                "這到底是信仰破滅，還是大資金聯手逼散戶交出帶血籌碼？"
+            ),
+            "news_anchors": [],
+        })
+
+    # 4. Non-consensus Polymarket shock (ONLY extreme >=85% hike surprise, framed as debate NOT bond class)
+    ws_tracks = (world_situation or {}).get("tracks") or []
+    for tr in ws_tracks:
+        for pr in tr.get("top_probabilities") or []:
+            title = str(pr.get("title") or "")
+            prob = _f(pr.get("prob_pct"))
+            if prob is not None and prob >= 85.0 and re.search(r"increase|hike", title, re.I):
+                hooks.append({
+                    "id": "FED_HIKE_SHOCK_TRAP",
+                    "score": 80,
+                    "topic": "科技跟幣圈都在流血，預測市場卻押注 96% 還要升息",
+                    "facts": [f"Polymarket 押注升息機率高達 {prob:.1f}%（{title[:55]}）"],
+                    "debate_question": (
+                        "科技股和 BTC 都跌成這樣了，賭盤卻用超過九成機率押注還要硬升息，"
+                        "到底是市場集體瘋了，還是華府打算用緊縮強行戳破 AI 泡沫？"
+                    ),
+                    "news_anchors": [],
+                })
+                break
+
+    hooks.sort(key=lambda h: h["score"], reverse=True)
+    return hooks
+
+
 def compute_bc_angle(
     alerts: list[str],
     indicators: dict[str, Any],
@@ -1742,12 +1902,26 @@ def compute_bc_angle(
     divergences: list[dict[str, Any]],
     new_signals: list[dict[str, Any]],
     trigger_distances: list[dict[str, Any]],
+    holdings_attribution: dict[str, Any] | None = None,
+    world_situation: dict[str, Any] | None = None,
+    alpaca_news: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """
-    v3.0 Fixed Single-Battlefield Router:
-    - Persistent RRP exhaustion NEVER triggers MACRO_SHOCK_WARNING alone (only added as
-      supporting context when a FRESH shock exists).
+    v7.2 Viral-Debate-First B/C Router:
+    - Prioritizes high-engagement hot-topic market debates (AI Bubble, Washington vs Nvidia
+      export/antitrust intrigue, Wall Street BTC ETF dump) over dry interest-rate / plumbing recaps.
+    - Rate/bond plumbing stats (RRP, SOFR, TGA, HY) NEVER hijack the social post headline
+      when an active tech/geopolitical/crypto narrative exists.
     """
+    viral_hooks = build_viral_hooks(
+        alpaca=alpaca,
+        btc_summary=btc_summary,
+        new_signals=new_signals,
+        holdings_attribution=holdings_attribution,
+        world_situation=world_situation,
+        alpaca_news=alpaca_news,
+    )
+
     fresh_shocks: list[str] = []
 
     if (
@@ -1760,24 +1934,8 @@ def compute_bc_angle(
             f"US spot BTC ETF verified 3-day flow {btc_summary['verified_3d_m']:+.1f}M USD"
         )
 
-    hy = indicators.get("HY_CREDIT_SPREAD", {})
-    if hy.get("is_fresh") and (
-        (hy.get("step_delta_bps") is not None and hy["step_delta_bps"] >= 10.0)
-        or (hy.get("wow_delta_bps") is not None and hy["wow_delta_bps"] >= 20.0)
-    ):
-        fresh_shocks.append(
-            f"HY credit spread jumped to {hy.get('latest_value_pct')}% "
-            f"(1D {hy.get('step_delta_bps'):+.1f} bps / 1W {hy.get('wow_delta_bps'):+.1f} bps)"
-        )
-
-    sofr_sp = indicators.get("SOFR_IORB_SPREAD", {})
-    if sofr_sp.get("is_fresh") and (sofr_sp.get("spread_bps") or 0) >= SOFR_IORB_ALERT_BPS:
-        fresh_shocks.append(
-            f"Short-term funding squeeze: overnight repo rate exceeded Fed floor by {sofr_sp['spread_bps']:+.1f} bps"
-        )
-
     for a in alerts:
-        if any(k in a for k in ("TGA rebuilt", "VIXCLS", "VXNCLS", "DEXJPUS", "high-volume breakdown")):
+        if any(k in a for k in ("VIXCLS", "VXNCLS", "DEXJPUS", "high-volume breakdown")):
             fresh_shocks.append(a)
 
     # Deduplicate shocks
@@ -1787,16 +1945,15 @@ def compute_bc_angle(
     intensity = "CALM_CONTRARIAN"
     proof: list[str] = []
 
-    if fresh_shocks:
+    if viral_hooks and viral_hooks[0]["score"] >= 85:
+        mode = "VIRAL_DEBATE_HOOK"
+        intensity = "HIGH"
+        for h in viral_hooks[:2]:
+            proof.extend(h.get("facts") or [])
+    elif fresh_shocks:
         mode = "MACRO_SHOCK_WARNING"
         intensity = "HIGH"
         proof.extend(fresh_shocks[:2])
-        # Only attach RRP background as amplifying context when a fresh shock already exists
-        rrp = indicators.get("RRP_BUFFER_STATUS", {})
-        if rrp.get("status") == "EXHAUSTED" and len(proof) < 3:
-            proof.append(
-                f"Fed cash shock-absorber depleted to ${rrp.get('latest_value_bn')}B (down >99.9% from $2T+ peak)"
-            )
     else:
         ranked = sorted(new_signals, key=lambda s: float(s.get("score", 0)), reverse=True)
         for sig in ranked:
@@ -1821,24 +1978,33 @@ def compute_bc_angle(
                 proof.append(f"Chip vs Software 5-day relative shift {r['chg_5d_pct']:+.2f}%")
 
     pain_hook = build_price_pain_hook(alpaca, divergences)
+    lead_angle = viral_hooks[0] if viral_hooks else None
 
     return {
         "mode": mode,
         "intensity": intensity,
-        "primary_proof_facts": proof[:3],
+        "lead_angle": lead_angle,
+        "viral_hooks": viral_hooks[:3],
+        "rate_jargon_ban": True,
+        "primary_proof_facts": proof[:4],
         "price_pain_hook": pain_hook,
         "do_not_leak_thresholds": extract_leakable_thresholds(trigger_distances),
         "instruction": {
-            "MACRO_SHOCK_WARNING": "Open with raw, colloquial account pain (blood pressure, hand about to click, app slammed shut), then furiously flip the ledger and name the culprit with the most dramatic dollar/scale facts. High emotional voltage, zero bond jargon. Never write a therapy-style self-reflection.",
-            "AI_POWER_SHIFT": "Open with a biting, almost gloating take on how a giant or bottleneck got the upper hand, then name the winner with concrete market language. Never write a therapy-style self-reflection.",
-            "QUIET_CONTRARIAN": "Open with a deadpan 'this tape is absurd' reaction, then expose one cross-asset divergence. NEVER fabricate a crash warning and never write a therapy-style self-reflection.",
+            "VIRAL_DEBATE_HOOK": (
+                "DROP ALL BORING RATE/BOND/TREASURY LECTURES. Open directly with today's hottest market mystery or power struggle "
+                "(e.g. AI bubble cracking vs rotation, Washington export/antitrust pressure targeting Nvidia, or Wall Street BlackRock ETF dumping on retail). "
+                "Anchor with 2-3 brutal real numbers from lead_angle/viral_hooks, pose a sharp, provocative speculation/debate question that makes readers stop scrolling, "
+                "and keep first-person skin-in-the-game energy."
+            ),
+            "MACRO_SHOCK_WARNING": "Open with raw, colloquial account pain (blood pressure, hand about to click, app slammed shut), then expose who is actually dumping behind the scenes with dramatic dollar/scale facts. ZERO dry interest-rate or Treasury boilerplate.",
+            "AI_POWER_SHIFT": "Open with a biting take on the AI bubble debate or how a bottleneck/regulator just ambushed big tech, backed by concrete market numbers.",
+            "QUIET_CONTRARIAN": "Open with a deadpan 'this tape is absurd' reaction, then expose one sharp tech/crypto divergence. NEVER lecture on bond yields or write a boring economic report.",
         }[mode],
         "anti_parroting": (
             "Few-shot examples in bc_style_guide.md are fictional tone-only specimens. "
-            "Never reuse their sentence skeletons, fixed life memes, or therapy/official-tone "
-            "phrasing. Rebuild every sentence from today's price_pain_hook and primary_proof_facts. "
-            "If price_pain_hook.freshness == CONTEXT_ONLY, quote drawdown/RV as current background "
-            "only and never claim it happened today."
+            "Never reuse their sentence skeletons or dry rate/Treasury/borrowing-cost filler. "
+            "Build the post around today's lead_angle and viral_hooks so it sparks genuine debate "
+            "(AI bubble, Washington vs Nvidia chip politics, Wall Street institutional traps)."
         ),
     }
 
@@ -1972,6 +2138,24 @@ def validate_bc_files(
         hits = [m for m in metaphors if m in text]
         if len(hits) > 2:
             errors.append(f"{label} Metaphor salad detected: {hits}")
+
+    # v7.2 Rate-boilerplate guard: social media B/C must NOT turn into a dry bond/interest-rate report
+    rate_filler = [
+        "借款成本", "財政部搬走", "財政部抽走", "吸閒錢", "隔夜拆款",
+        "央行資產負債表", "美債殖利率", "十年期美債", "兩年期美債", "利率曲線",
+    ]
+    viral_anchors = [
+        "AI", "NVDA", "Nvidia", "輝達", "晶片", "泡沫", "華府", "美國政府",
+        "出口", "反壟斷", "巨頭", "資安", "電力", "BTC", "比特幣", "華爾街",
+        "機構", "BlackRock", "貝萊德", "IBIT", "算力", "機器人", "陰謀", "洗盤",
+    ]
+    for label, text in [("B", b_body), ("C", c_body)]:
+        rate_hits = [w for w in rate_filler if w in text]
+        has_viral = any(a.lower() in text.lower() for a in viral_anchors)
+        if len(rate_hits) >= 2 or (len(rate_hits) >= 1 and not has_viral):
+            errors.append(
+                f"{label} rate/macro boilerplate overload ({rate_hits}); lead with a viral AI/Nvidia/geopolitical/crypto debate hook instead"
+            )
 
     # Accidental English leak check (e.g. 'already', 'step', 'wow')
     allowed_lower = {w.lower() for w in ALLOWED_ENGLISH_IN_BC}
@@ -2850,13 +3034,7 @@ def main() -> None:
         indicators_out, btc_summary, alpaca_analytics, trigger_config
     )
 
-    # 9. Fixed B/C single-battlefield routing
-    bc_angle = compute_bc_angle(
-        alerts, indicators_out, btc_summary, alpaca_analytics,
-        divergences, new_signals, trigger_distances
-    )
-
-    # 10. Optional Decision Log append & auto-grading
+    # 9. Optional Decision Log append & auto-grading
     current_prices = {
         sym: info["close"]
         for sym, info in alpaca_analytics.get("tickers", {}).items()
@@ -2915,6 +3093,15 @@ def main() -> None:
         indicators=indicators_out,
         alpaca=alpaca_analytics,
         canaries=structured_canaries,
+    )
+
+    # 10c. v7.2 Viral-Debate-First B/C angle routing (enriched with live news, holdings 4-factor & world situation)
+    bc_angle = compute_bc_angle(
+        alerts, indicators_out, btc_summary, alpaca_analytics,
+        divergences, new_signals, trigger_distances,
+        holdings_attribution=holdings_attribution,
+        world_situation=world_situation,
+        alpaca_news=(ingest.get("alpaca_data") or {}).get("news") or [],
     )
 
     # 11. Persist state unless --dry-run

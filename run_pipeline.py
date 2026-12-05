@@ -703,13 +703,68 @@ def main() -> int:
                     d_text = text
             paths["d"].write_text(d_text, encoding="utf-8")
 
+    def compose_viral_bc_fallback(angle_obj: dict) -> tuple[str, str]:
+        """Deterministic viral-debate B/C fallback built from live bc_angle.viral_hooks (zero rate filler)."""
+        hooks = angle_obj.get("viral_hooks") or []
+        if not hooks:
+            return GOOD_B, GOOD_C
+        h0 = hooks[0]
+        h1 = hooks[1] if len(hooks) > 1 else None
+        h2 = hooks[2] if len(hooks) > 2 else None
+        f0 = "，".join((h0.get("facts") or [])[:2]).replace("（", "，").replace("）", "")
+        f1 = "，".join((h1.get("facts") or [])[:2]).replace("（", "，").replace("）", "") if h1 else ""
+        f2 = "，".join((h2.get("facts") or [])[:2]).replace("（", "，").replace("）", "") if h2 else ""
+        # Strip any disallowed punctuation or unexpected English tokens safely
+        def _clean(s: str) -> str:
+            for ch in ("：", "—", '"', "“", "”", ":", ";"):
+                s = s.replace(ch, "，")
+            return s.strip("，。 ")
+
+        f0, f1, f2 = _clean(f0), _clean(f1), _clean(f2)
+        q0 = _clean(str(h0.get("debate_question") or "這場洗盤背後到底誰在控盤？"))
+        q1 = _clean(str((h1 or {}).get("debate_question") or "資金到底是真的撤出 AI，還是悄悄換去收過路費？"))
+        title = _clean(str(h0.get("topic") or "盤面劇本太不單純，先別急著接刀"))
+
+        b_p1 = (
+            f"剛點開帳戶盯著紅綠數字，我心臟直接漏了一拍。{f0}。"
+            f"時間點巧到讓人背脊發涼，每次龍頭剛想喘口氣，監管風聲和拋壓就精準同時上門。{q0}"
+        )
+        b_p2_parts = []
+        if f1:
+            b_p2_parts.append(f"更諷刺的畫面在另一邊，{f1}。{q1}")
+        if f2:
+            b_p2_parts.append(f"同時間場外也沒閒著，{f2}，喊信仰喊最大聲的華爾街機構翻臉比翻書還快。")
+        b_p2_parts.append(
+            "群組一堆人還在吵 AI 泡沫是不是終於要破，我看懂的是這盤劇本太髒，散戶衝進去只會幫大資金扛單。"
+            "我先把手機扣在桌上、下單的手徹底縮回來，等這波籌碼洗乾淨、領漲主線重新站穩再說。"
+        )
+        b_draft = f"# {title}\n\n{b_p1}\n\n{''.join(b_p2_parts)}\n\n以上純屬個人看盤碎念，不構成投資建議。\n"
+        c_draft = (
+            f"剛點開帳戶我心臟直接漏一拍，{f0}。時間點巧成這樣，真有人信這只是正常回檔？"
+            + (f"隔壁{f1}，" if f1 else "")
+            + "AI 泡沫到底是裂了，還是華爾街和華府聯手把籌碼洗進別的賽道？我先縮手不扛單。"
+        )
+        # Ensure length constraints cleanly; fall back to GOOD_B/GOOD_C if dynamic text falls out of range
+        b_body_len = len("".join(ln.strip() for ln in b_draft.splitlines() if ln.strip() and not ln.startswith("# ")))
+        if not (380 <= b_body_len <= 700) or not (110 <= len(c_draft) <= 210):
+            return GOOD_B, GOOD_C
+        return b_draft, c_draft
+
     def write_voice(errors: str = "") -> None:
-        b_text, c_text = GOOD_B, GOOD_C
+        angle_obj = report.get("bc_angle", {})
+        b_text, c_text = compose_viral_bc_fallback(angle_obj)
         if args.provider == "openai_compatible":
-            angle = json.dumps(report.get("bc_angle", {}), ensure_ascii=False)
-            prompt = ("Write Deliverable B (380-700 chars) and C (110-210 chars) in Traditional Chinese "
-                      "from this bc_angle only. B ends with a standalone disclaimer; C has none. "
-                      + angle + ("\nCompiler errors: " + errors if errors else ""))
+            voice_spec = (repo / "agents/03_voice.md").read_text(encoding="utf-8") if (repo / "agents/03_voice.md").exists() else ""
+            style_guide = (repo / "references/bc_style_guide.md").read_text(encoding="utf-8") if (repo / "references/bc_style_guide.md").exists() else ""
+            angle = json.dumps(angle_obj, ensure_ascii=False)
+            prompt = (
+                "Follow these strict editorial rules to write viral, high-engagement Traditional Chinese social media posts "
+                "Deliverable B (380-700 chars, ends with standalone 不構成投資建議。) and Deliverable C (110-210 chars, NO disclaimer), "
+                "separated by ---C---. ZERO boring interest-rate/Treasury/borrowing-cost boilerplate! "
+                "Lead with bc_angle.lead_angle and bc_angle.viral_hooks (AI bubble debate, Washington vs Nvidia chip politics, Wall Street ETF washout).\n\n"
+                + voice_spec[:2200] + "\n\n" + style_guide[:2600] + "\n\nBC_ANGLE:\n" + angle
+                + ("\n\nFix these validator errors: " + errors if errors else "")
+            )
             text = strip_code_fence(call_llm(prompt) or "")
             if "---C---" in text:
                 b_text, c_text = text.split("---C---", 1)
