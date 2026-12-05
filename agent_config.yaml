@@ -27,9 +27,9 @@ sources:
     metaculus: "https://www.metaculus.com/api2/questions/?status=open&order_by=-activity&limit=20"
     polymarket: "https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=20&order=volume24hr&ascending=false"
     nber: "https://www.nber.org/rss/new.xml"
-    bis: "https://www.bis.org/doclist/rss_all_categories.rss"
-    arxiv_ai: "https://export.arxiv.org/rss/cs.AI"
-    arxiv_robotics: "https://export.arxiv.org/rss/cs.RO"
+    bis: "https://www.bis.org/doclist/wppubls.rss"
+    arxiv_ai: "https://rss.arxiv.org/rss/cs.AI"
+    arxiv_robotics: "https://rss.arxiv.org/rss/cs.RO"
     eia_energy: "https://www.eia.gov/rss/todayinenergy.xml"
   alpaca_expected_symbols:
     - SGOV

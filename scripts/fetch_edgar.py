@@ -456,6 +456,47 @@ def _parse_company_facts(
     return enrich_with_valuation(parsed, live_price)
 
 
+def _unavailable_edgar_facts(ticker: str, reason: str, as_of: str | None = None) -> dict[str, Any]:
+    """Zero-fabrication sentinel returned when live SEC EDGAR data is absent (e.g. ETF or network error)."""
+    sym = ticker.upper().strip()
+    return {
+        "ticker": sym,
+        "cik": None,
+        "entity_name": sym,
+        "data_source": f"sec_edgar_unavailable ({reason})",
+        "as_of": as_of or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        "latest_quarter_end": None,
+        "rev_yoy_pct": None,
+        "rev_accel_pp": None,
+        "gross_margin_pct": None,
+        "gross_margin_delta_bps": None,
+        "op_margin_pct": None,
+        "op_margin_delta_bps": None,
+        "fcf_margin_pct": None,
+        "rd_to_rev_pct": None,
+        "capex_to_rev_pct": None,
+        "cash_to_debt": None,
+        "share_dilution_yoy_pct": None,
+        "ttm_rev_m": None,
+        "shares_m": None,
+        "cash_m": None,
+        "debt_m": None,
+        "market_cap_m": None,
+        "enterprise_value_m": None,
+        "ev_to_sales": None,
+        "rule_of_40": None,
+        "growth_adj_multiple": None,
+        "underestimated_score": None,
+        "recent_8k_count": 0,
+        "recent_form4_count": 0,
+        "recent_catalyst_count": 0,
+        "latest_10q_url": None,
+        "recent_8k_urls": [],
+        "recent_form4_urls": [],
+        "primary_proof_urls": [],
+    }
+
+
 def fetch_edgar_for_ticker(
     ticker: str,
     cache_dir: Path,
@@ -483,9 +524,7 @@ def fetch_edgar_for_ticker(
         tmap = _load_ticker_map(cache_dir, timeout=timeout)
         meta = tmap.get(sym)
         if not meta:
-            out = mock_edgar_facts(sym, as_of=as_of, live_price=live_price)
-            out["data_source"] = "etf_or_unmapped_fallback"
-            return out
+            return _unavailable_edgar_facts(sym, "etf_or_unmapped", as_of=as_of)
         cik = meta["cik"]
         time.sleep(0.15)
         facts = _http_get_json(FACTS_URL.format(cik=cik), timeout=timeout)
@@ -495,10 +534,8 @@ def fetch_edgar_for_ticker(
         cache_dir.mkdir(parents=True, exist_ok=True)
         cache_path.write_text(json.dumps(parsed, ensure_ascii=False, indent=2), encoding="utf-8")
         return parsed
-    except Exception as exc:  # noqa: BLE001 - graceful fallback for ETFs / network outages
-        out = mock_edgar_facts(sym, as_of=as_of, live_price=live_price)
-        out["data_source"] = f"fallback ({type(exc).__name__})"
-        return out
+    except Exception as exc:  # noqa: BLE001 - never fabricate mock financials on live runs
+        return _unavailable_edgar_facts(sym, type(exc).__name__, as_of=as_of)
 
 
 def main() -> int:

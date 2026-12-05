@@ -809,6 +809,72 @@ def v7_logic_audit_tests() -> dict:
         "HYPE": {"verdict": hype_ver["deterministic_verdict"], "anti": [a["id"] for a in hype_ver["anti_patterns_triggered"]]},
     }
 
+    # 4. v7.1 Recursive-Audit Regression Checks
+    from scripts.diff_and_state import compute_trigger_distances_and_vetoes
+    from scripts.fetch_edgar import _unavailable_edgar_facts
+
+    # 4a. Upward breakout must NEVER emit VETO_BREAKDOWN_*, downside breakdown MUST emit it
+    _, v_alerts = compute_trigger_distances_and_vetoes(
+        {}, None,
+        {"price_alerts": [
+            "CIBR high-volume breakout/reclaim: +8.33% on 2.76x 20D volume, above SMA20",
+            "NVDA high-volume breakdown: -6.50% on 2.4x 20D volume, below SMA20",
+        ]},
+        cfg,
+    )
+    v_codes = {v["code"] for v in v_alerts}
+    checks["breakout_not_mislabeled_as_breakdown_veto"] = (
+        "VETO_BREAKDOWN_CIBR" not in v_codes and "VETO_BREAKDOWN_NVDA" in v_codes
+    )
+
+    # 4b. World word-boundary matching prevents 'diffusion'->'fusion' and 'managing'->'aging',
+    #     and sorts Polymarket consensus probabilities so 96.55% beats 0.9%
+    ws_edge = evaluate_world_situation(
+        new_signals=[
+            {"title": "Accelerating Video Diffusion via Sparse Attention", "summary": "fast video diffusion", "source": "HF", "url": "https://huggingface.co/papers/1"},
+            {"title": "Managing Administrative Burden in Local Programs", "summary": "managing costs", "source": "NBER", "url": "https://nber.org/1"},
+        ],
+        horizon_signals=[],
+        prob_shifts=[
+            {"id": "pm-low", "title": "Will there be no change in Fed interest rates?", "pillar": "ECONOMY_PRODUCTIVITY", "prob_pct": 0.9, "delta_pp": None},
+            {"id": "pm-hi", "title": "Will the Fed increase interest rates by 25 bps?", "pillar": "ECONOMY_PRODUCTIVITY", "prob_pct": 96.55, "delta_pp": None},
+        ],
+        indicators={},
+        alpaca={},
+    )
+    by_tid = {t["track_id"]: t for t in ws_edge["tracks"]}
+    checks["world_word_boundary_no_false_match"] = (
+        by_tid["COMPUTE_ENERGY_SUBSTRATE"]["primary_evidence_count"] == 0
+        and by_tid["DEMOGRAPHICS_DIGITAL_SOCIETY"]["primary_evidence_count"] == 0
+    )
+    macro_probs = by_tid["MACRO_PRODUCTIVITY_LABOR"]["top_probabilities"]
+    checks["world_polymarket_consensus_sorted_first"] = (
+        bool(macro_probs) and macro_probs[0]["id"] == "pm-hi" and macro_probs[0]["prob_pct"] == 96.55
+    )
+
+    # 4c. Zero-fabrication EDGAR guard blocks ETF/unavailable tickers from passing
+    etf_ver = verify_candidate(under_cand, arch_cfg, _unavailable_edgar_facts("BOTZ", "etf_or_unmapped"))
+    checks["edgar_unavailable_blocks_fabrication"] = (
+        etf_ver["deterministic_verdict"] == "WEAK_OR_FAIL"
+        and any(a["id"] == "ANTI_NO_SEC_FILING" for a in etf_ver["anti_patterns_triggered"])
+    )
+
+    # 4d. Turnaround recovery waives 60D negative alpha when 20D alpha >= +3%; active -20% 20D plunge caps STRONG_MATCH
+    rec_cand = json.loads(json.dumps(under_cand))
+    rec_cand["metrics"]["resid_alpha_60d_ann_pct"] = -28.0
+    rec_cand["metrics"]["resid_alpha_20d_pct"] = 10.5
+    rec_ver = verify_candidate(rec_cand, arch_cfg, mock_edgar_facts("UNDERVAL", live_price=rec_cand["metrics"]["close"]))
+    knife_cand = json.loads(json.dumps(under_cand))
+    knife_cand["metrics"]["resid_alpha_60d_ann_pct"] = 2.0
+    knife_cand["metrics"]["resid_alpha_20d_pct"] = -21.5
+    knife_ver = verify_candidate(knife_cand, arch_cfg, mock_edgar_facts("UNDERVAL", live_price=knife_cand["metrics"]["close"]))
+    checks["turnaround_waiver_and_falling_knife_guard"] = (
+        rec_ver["deterministic_verdict"] == "STRONG_MATCH"
+        and "RECOVERING_FROM_60D_DRAWDOWN" in rec_ver["flags"]
+        and knife_ver["deterministic_verdict"] == "PARTIAL_MATCH"
+        and "ACTIVE_FALLING_KNIFE_20D" in knife_ver["flags"]
+    )
+
     return {"pass": all(checks.values()), "checks": checks, "observed": observed}
 
 

@@ -99,9 +99,9 @@
       const tr = macro.tail_risk || {};
 
       const axisList = [
-        { key: "growth", label: "GROWTH AXIS", val: axes.growth },
-        { key: "liquidity", label: "LIQUIDITY AXIS", val: axes.liquidity },
-        { key: "duration", label: "DURATION / RATES", val: axes.duration },
+        { key: "growth", label: "GROWTH AXIS", val: axes.growth_cycle !== undefined ? axes.growth_cycle : axes.growth },
+        { key: "liquidity", label: "LIQUIDITY AXIS", val: axes.liquidity_plumbing !== undefined ? axes.liquidity_plumbing : axes.liquidity },
+        { key: "duration", label: "DURATION / RATES", val: axes.duration_rates !== undefined ? axes.duration_rates : axes.duration },
       ];
 
       const axisHtml = axisList.map((ax) => {

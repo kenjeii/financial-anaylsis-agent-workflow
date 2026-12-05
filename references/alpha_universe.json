@@ -1,6 +1,9 @@
 {
-  "version": "7.0.0",
+  "version": "7.1.0",
   "description": "Curated 10-theme US-listed supply-chain, AGI/robotics, future-energy, AI-biotech, and underestimated growth universe.",
+  "etf_symbols": [
+    "BOTZ", "URA", "GRID", "XLI", "XLU", "XBI", "SMH", "CIBR", "ITA", "KRE", "XLF", "CPER", "PAVE", "IGV", "QQQ", "SPY"
+  ],
   "themes": {
     "ROBOTICS_EMBODIED_AI": {
       "label": "Robotics, Humanoids, Warehouse Automation, Sensors & Actuators",

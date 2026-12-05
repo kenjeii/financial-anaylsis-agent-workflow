@@ -121,15 +121,37 @@ def parse_rss(text: str) -> list[dict]:
         root = ET.fromstring(text)
     except ET.ParseError:
         return out
-    for item in root.iter("item"):
-        def val(tag: str) -> str:
-            node = item.find(tag)
-            return (node.text or "").strip() if node is not None else ""
 
-        out.append({"title": html.unescape(val("title")),
-                    "url": val("link"),
-                    "published_date": val("pubDate")[:16] if val("pubDate") else "",
-                    "summary": html.unescape(val("description"))[:280]})
+    def _strip_html(raw: str) -> str:
+        return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", raw or ""))).strip()
+
+    def _child_text(node: ET.Element, local_names: tuple[str, ...]) -> str:
+        for child in node:
+            tag = child.tag.split("}", 1)[-1].lower()
+            if tag in local_names:
+                txt = (child.text or "").strip()
+                if txt:
+                    return txt
+                if tag == "link" and child.attrib.get("href"):
+                    return str(child.attrib["href"]).strip()
+        return ""
+
+    for node in root.iter():
+        local = node.tag.split("}", 1)[-1].lower()
+        if local not in ("item", "entry"):
+            continue
+        title = _strip_html(_child_text(node, ("title",)))
+        if not title:
+            continue
+        link = _child_text(node, ("link", "id"))
+        pub = _child_text(node, ("pubdate", "date", "updated", "published"))
+        desc = _strip_html(_child_text(node, ("description", "summary", "content")))
+        out.append({
+            "title": title,
+            "url": link,
+            "published_date": pub[:30] if pub else "",
+            "summary": desc[:280],
+        })
     return out
 
 
@@ -239,9 +261,9 @@ def main() -> int:
         ("METACULUS", endpoints.get("metaculus") or "https://www.metaculus.com/api2/questions/?status=open&order_by=-activity&limit=20", json.loads),
         ("POLYMARKET", endpoints.get("polymarket") or "https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=20&order=volume24hr&ascending=false", json.loads),
         ("NBER", endpoints.get("nber") or "https://www.nber.org/rss/new.xml", parse_rss),
-        ("BIS", endpoints.get("bis") or "https://www.bis.org/doclist/rss_all_categories.rss", parse_rss),
-        ("ARXIV_AI", endpoints.get("arxiv_ai") or "https://export.arxiv.org/rss/cs.AI", parse_rss),
-        ("ARXIV_ROBOTICS", endpoints.get("arxiv_robotics") or "https://export.arxiv.org/rss/cs.RO", parse_rss),
+        ("BIS", endpoints.get("bis") or "https://www.bis.org/doclist/wppubls.rss", parse_rss),
+        ("ARXIV_AI", endpoints.get("arxiv_ai") or "https://rss.arxiv.org/rss/cs.AI", parse_rss),
+        ("ARXIV_ROBOTICS", endpoints.get("arxiv_robotics") or "https://rss.arxiv.org/rss/cs.RO", parse_rss),
         ("EIA_ENERGY", endpoints.get("eia_energy") or "https://www.eia.gov/rss/todayinenergy.xml", parse_rss),
     ]
     results: dict[str, object] = {}

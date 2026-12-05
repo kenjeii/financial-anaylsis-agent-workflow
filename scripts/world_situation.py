@@ -9,10 +9,19 @@ verification and investable alpha theme routing.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
 DEFAULT_TRACKS_PATH = Path(__file__).resolve().parents[1] / "references" / "world_tracks.json"
+
+
+def _compile_kw_pattern(kw: str) -> re.Pattern[str]:
+    """Word-boundary matcher preventing substring collisions (e.g. 'fusion' in 'diffusion', 'aging' in 'managing')."""
+    k = kw.strip().lower()
+    if k.endswith("*"):
+        return re.compile(r"\b" + re.escape(k[:-1]) + r"[a-z0-9_-]*", re.I)
+    return re.compile(r"\b" + re.escape(k) + r"\b", re.I)
 
 
 def _physical_confirmation(
@@ -109,12 +118,14 @@ def evaluate_world_situation(
     for tr in cfg.get("tracks") or []:
         tid = str(tr.get("track_id"))
         kws = [str(k).lower() for k in (tr.get("keywords") or [])]
+        kw_patterns = [(kw, _compile_kw_pattern(kw)) for kw in kws]
 
         matched_sigs: list[dict[str, Any]] = []
         seen_urls: set[str] = set()
         for s in verified_signals:
-            blob = f"{s.get('title', '')} {s.get('summary', '')} {s.get('mechanism', '')} {s.get('source', '')}".lower()
-            hits = [kw for kw in kws if kw in blob]
+            # Match on semantic content (title/summary/mechanism), NOT generic source name
+            blob = f"{s.get('title', '')} {s.get('summary', '')} {s.get('mechanism', '')}"
+            hits = [kw for kw, pat in kw_patterns if pat.search(blob)]
             if hits:
                 url = str(s.get("url") or "")
                 if url and url in seen_urls:
@@ -132,17 +143,32 @@ def evaluate_world_situation(
         matched_probs: list[dict[str, Any]] = []
         max_prob_shift = 0.0
         for p in prob_shifts or []:
-            p_blob = f"{p.get('title', '')} {p.get('pillar', '')}".lower()
-            if any(kw in p_blob for kw in kws):
+            p_blob = f"{p.get('title', '')} {p.get('pillar', '')}"
+            if any(pat.search(p_blob) for _, pat in kw_patterns):
+                prob_v = p.get("prob_pct")
+                d_v = p.get("delta_pp")
+                # Skip resolved/zombie near-zero markets (<1%) that have no active probability shift
+                if prob_v is not None and float(prob_v) < 1.0 and d_v is None:
+                    continue
                 matched_probs.append({
                     "id": p.get("id"),
                     "title": p.get("title"),
-                    "prob_pct": p.get("prob_pct"),
-                    "delta_pp": p.get("delta_pp"),
+                    "prob_pct": prob_v,
+                    "delta_pp": d_v,
                     "url": p.get("url"),
                 })
-                if p.get("delta_pp") is not None:
-                    max_prob_shift = max(max_prob_shift, abs(float(p["delta_pp"])))
+                if d_v is not None:
+                    max_prob_shift = max(max_prob_shift, abs(float(d_v)))
+
+        # Sort prediction markets so major shifts (>=5pp) and dominant consensus probabilities surface FIRST
+        matched_probs.sort(
+            key=lambda x: (
+                1 if (x.get("delta_pp") is not None and abs(float(x["delta_pp"])) >= 5.0) else 0,
+                abs(float(x.get("delta_pp") or 0.0)),
+                float(x.get("prob_pct") or 0.0),
+            ),
+            reverse=True,
+        )
 
         phys_ok, phys_proofs = _physical_confirmation(tid, indicators, alpaca, canaries or {})
         ev_count = len(matched_sigs) + len(matched_probs)
@@ -183,7 +209,7 @@ def evaluate_world_situation(
             "max_prob_shift_pp": round(max_prob_shift, 1),
             "physical_confirmations": phys_proofs,
             "top_evidence": matched_sigs[:3],
-            "top_probabilities": matched_probs[:2],
+            "top_probabilities": matched_probs[:3],
             "alpha_themes": tr.get("alpha_themes") or [],
             "second_order_implication": tr.get("second_order_implication"),
         })

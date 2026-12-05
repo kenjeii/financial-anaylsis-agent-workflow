@@ -115,12 +115,35 @@ def verify_candidate(
             best = candidate_eval
 
     anti_triggered: list[dict[str, Any]] = []
+    extra_flags: list[str] = list(cand.get("flags") or [])
+
+    # Zero-fabrication guard: if live SEC EDGAR data is unavailable, never issue STRONG/PARTIAL match
+    data_src = str(edgar_facts.get("data_source") or "")
+    if data_src.startswith("sec_edgar_unavailable"):
+        anti_triggered.append({
+            "id": "ANTI_NO_SEC_FILING",
+            "label": "Live SEC EDGAR 10-Q facts unavailable (ETF or unmapped entity)",
+            "observed": data_src,
+            "threshold": "sec_edgar",
+        })
+
+    ra20_val = screen_metrics.get("resid_alpha_20d_pct")
     for anti in archetypes_cfg.get("anti_patterns") or []:
         src = str(anti.get("source", "screen"))
         metric = str(anti.get("metric", ""))
         obs = _lookup_metric(src, metric, screen_metrics, tactical_metrics, edgar_facts)
         hit = _eval_rule(obs, str(anti.get("op", "<")), anti.get("threshold"))
         if hit is True:
+            # Turnaround waiver: if 60D residual alpha is deeply negative ONLY from an older drawdown,
+            # while 20D residual alpha has already turned strongly positive (>= +3%), do NOT kill as a falling knife.
+            if (
+                anti.get("id") == "ANTI_NEGATIVE_RESID_ALPHA"
+                and ra20_val is not None
+                and float(ra20_val) >= 3.0
+            ):
+                if "RECOVERING_FROM_60D_DRAWDOWN" not in extra_flags:
+                    extra_flags.append("RECOVERING_FROM_60D_DRAWDOWN")
+                continue
             anti_triggered.append({
                 "id": anti.get("id"),
                 "label": anti.get("label"),
@@ -128,11 +151,16 @@ def verify_candidate(
                 "threshold": anti.get("threshold"),
             })
 
+    # Active 20D falling-knife guard: do NOT promote an active <= -15% 20D residual plunge to STRONG_MATCH
+    active_knife = ra20_val is not None and float(ra20_val) <= -15.0
+    if active_knife and "ACTIVE_FALLING_KNIFE_20D" not in extra_flags:
+        extra_flags.append("ACTIVE_FALLING_KNIFE_20D")
+
     screen_status = str(cand.get("status") or "REJECT").upper()
     sim = best["similarity_score"] if best else 0.0
     if screen_status == "REJECT" or anti_triggered:
         det_verdict = "WEAK_OR_FAIL"
-    elif sim >= 0.65 and screen_status == "PASS":
+    elif sim >= 0.65 and screen_status == "PASS" and not active_knife:
         det_verdict = "STRONG_MATCH"
     elif sim >= 0.45:
         det_verdict = "PARTIAL_MATCH"
@@ -147,7 +175,7 @@ def verify_candidate(
         "hypothesis_id": cand.get("hypothesis_id"),
         "ticker": cand.get("ticker"),
         "screen_status": screen_status,
-        "flags": cand.get("flags") or [],
+        "flags": extra_flags,
         "archetype_id": best["archetype_id"] if best else None,
         "archetype_name": best["archetype_name"] if best else None,
         "similarity_score": sim,

@@ -133,7 +133,7 @@ def build_macropulse_intel(alpaca: dict[str, Any], feeds: dict[str, Any]) -> dic
     tac_all = ((rep.get("alpaca_analytics") or {}).get("tactical_radar") or {}).get("symbols") or {}
 
     macro_intel = {
-        "as_of": rep.get("run_date_utc") or (alpaca.get("as_of_utc") or "")[:10],
+        "as_of": rep.get("date") or (alpaca.get("fetched_utc") or "")[:10],
         "regime": rm.get("regime", "UNKNOWN"),
         "confidence": rm.get("confidence"),
         "axis_scores": rm.get("axis_scores") or {},
@@ -235,7 +235,7 @@ def build_macropulse_intel(alpaca: dict[str, Any], feeds: dict[str, Any]) -> dic
                         "source": pr.get("source") or ("Polymarket" if "polymarket" in str(pr.get("url") or "").lower() else "Forecast"),
                         "url": pr.get("url") or "",
                     }
-                    for pr in (t.get("top_probabilities") or [])[:2]
+                    for pr in (t.get("top_probabilities") or [])[:3]
                 ],
                 "alpha_themes": t.get("alpha_themes") or [],
                 "second_order_implication": t.get("second_order_implication") or "",
@@ -310,7 +310,7 @@ def build_macropulse_intel(alpaca: dict[str, Any], feeds: dict[str, Any]) -> dic
                 for m in (ver.get("matched_characteristics") or [])
             ],
             "anti_patterns": [a.get("id") for a in (ver.get("anti_patterns_triggered") or [])],
-            "flags": cand.get("flags") or [],
+            "flags": ver.get("flags") or cand.get("flags") or [],
             "price": cand["metrics"].get("close"),
             "latest_quarter_end": e.get("latest_quarter_end"),
             "data_source": e.get("data_source"),

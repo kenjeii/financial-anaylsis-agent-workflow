@@ -38,6 +38,15 @@
           "weight": 1.4
         },
         {
+          "id": "reasonable_ev_sales_cap",
+          "label": "Absolute EV/Sales ceiling <= 12.0x (not consensus mega-multiple)",
+          "source": "edgar",
+          "metric": "ev_to_sales",
+          "op": "<=",
+          "threshold": 12.0,
+          "weight": 0.9
+        },
+        {
           "id": "healthy_rule_of_40",
           "label": "Quality growth efficiency: Rule of 40 (RevYoY + FCF/Op Margin) >= 22",
           "source": "edgar",

@@ -1572,9 +1572,21 @@ def compute_trigger_distances_and_vetoes(
             "distance_status": "已觸發" if g > lim else f"距 {g - lim:+.1f} bps",
         })
 
-    # 6. Alpaca price discipline veto
+    # 6. Alpaca price discipline veto — ONLY downside breakdowns trigger VETO_BREAKDOWN_*
+    # Upward high-volume breakouts/reclaims are momentum signals, NOT breakdown vetoes.
     for alert in alpaca.get("price_alerts", []):
         sym = alert.split()[0]
+        low = alert.lower()
+        is_upward_breakout = ("breakout" in low or "reclaim" in low) and ("breakdown" not in low)
+        if is_upward_breakout:
+            rows.append({
+                "rule": f"放量突破動能提醒（非破位 Veto）",
+                "holdings": sym,
+                "current": alert,
+                "threshold": "20D 均線上方放量突破",
+                "distance_status": "🚀 突破觀察（勿追高）",
+            })
+            continue
         vetoes.append({
             "code": f"VETO_BREAKDOWN_{sym}",
             "scope": sym,

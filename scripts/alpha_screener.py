@@ -400,6 +400,8 @@ def scan_universe(
     themes = data.get("themes") if isinstance(data, dict) else {}
     ac = cfg.get("alpha_scout") or {}
     excluded = {str(x).upper() for x in (ac.get("excluded_tickers") or [])}
+    etf_excluded = {str(x).upper() for x in (data.get("etf_symbols") or [])}
+    excluded |= etf_excluded
 
     qqq_bars = fetch_bars("QQQ", limit, mock, preloaded=preloaded_bars)
     bench_cache: dict[str, list[dict]] = {"QQQ": qqq_bars}
